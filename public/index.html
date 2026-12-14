@@ -7,7 +7,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="AI Holdem Coach">
 <meta name="theme-color" content="#000000">
-<meta name="description" content="AI Holdem Coach - your pocket poker analyst. Real reads, session tracking, and stats.">
+<meta name="description" content="AI Holdem Coach is a poker session tracker and hand-history coach for home-game players. Log your hands, get AI reads on tough spots, and track your profit over time.">
+<meta property="og:title" content="AI Holdem Coach">
+<meta property="og:description" content="Track your poker sessions, get AI coaching on tough hands, and see your profit trends. Built for home-game players.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.aiholdemcoach.com/">
+<meta property="og:image" content="https://www.aiholdemcoach.com/logo-512.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>AI Holdem Coach</title>
@@ -133,23 +138,33 @@ Session
 </div>
 </div>
 <form id="auth-form" action="#" class="space-y-3" novalidate>
+<div class="flex gap-1 bg-[#1a1a1a] rounded-xl p-1 border border-neutral-800" role="tablist" aria-label="Sign in or create account">
+<button type="button" id="auth-mode-signup" role="tab" aria-selected="true" class="mode-btn flex-1 text-xs font-semibold py-2 rounded-lg mode-active">Create Account</button>
+<button type="button" id="auth-mode-signin" role="tab" aria-selected="false" class="mode-btn flex-1 text-xs font-semibold py-2 rounded-lg mode-inactive">Sign In</button>
+</div>
 <div class="space-y-1.5">
 <label for="email" class="text-xs font-medium text-gray-400 uppercase tracking-wider">Email or username</label>
 <input id="email" name="email" type="email" placeholder="you@example.com" autocomplete="username" inputmode="email" class="w-full bg-[#1a1a1a] text-gray-100 text-sm rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-emerald-500 border border-neutral-800" />
 </div>
 <div class="space-y-1.5">
 <label for="password" class="text-xs font-medium text-gray-400 uppercase tracking-wider">Password</label>
-<input id="password" name="password" type="password" placeholder="••••••••" autocomplete="current-password" class="w-full bg-[#1a1a1a] text-gray-100 text-sm rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-emerald-500 border border-neutral-800" />
-<button type="button" id="forgot-btn" class="text-xs text-gray-500 hover:text-emerald-400 transition">Forgot password?</button>
+<div class="relative">
+<input id="password" name="password" type="password" placeholder="••••••••" autocomplete="new-password" aria-label="Password" class="w-full bg-[#1a1a1a] text-gray-100 text-sm rounded-lg px-4 py-3 pr-12 outline-none focus:ring-2 focus:ring-emerald-500 border border-neutral-800" />
+<button type="button" id="password-toggle" aria-label="Show password" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-emerald-400 p-1.5 transition">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path fill-rule="evenodd" d="M1.323 11.447C2.811 6.976 7.028 3.75 12 3.75c4.97 0 9.189 3.223 10.677 7.69.12.362.12.752 0 1.113-1.487 4.471-5.705 7.697-10.677 7.697-4.97 0-9.189-3.223-10.677-7.69a1.762 1.762 0 010-1.113zM17.25 12a5.25 5.25 0 11-10.5 0 5.25 5.25 0 0110.5 0z" clip-rule="evenodd"/></svg>
+</button>
+</div>
+<p id="password-hint" class="text-[11px] text-gray-500">At least 6 characters.</p>
+<button type="button" id="forgot-btn" class="hidden text-xs text-gray-500 hover:text-emerald-400 transition">Forgot password?</button>
 <button type="button" id="resend-btn" class="hidden text-xs text-gray-500 hover:text-emerald-400 transition">Didn't get a confirmation email? Resend</button>
 </div>
-<div class="flex items-start gap-2 pt-0.5">
+<div id="agree-row" class="flex items-start gap-2 pt-0.5">
 <input id="agree-terms" type="checkbox" class="mt-0.5 w-4 h-4 accent-emerald-600 flex-shrink-0">
 <label for="agree-terms" class="text-xs text-gray-500 leading-snug">I'm 18+ and agree to the <a href="/terms.html" class="text-gray-400 hover:text-emerald-400">Terms of Service</a> and <a href="/privacy.html" class="text-gray-400 hover:text-emerald-400">Privacy Policy</a>.</label>
 </div>
 <div class="space-y-2">
-<button id="signin-btn" type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold py-3 rounded-lg transition shadow-md shadow-emerald-900/40">Sign In</button>
-<button id="signup-btn" type="button" class="w-full bg-[#1a1a1a] hover:bg-neutral-800 border border-neutral-800 text-white text-sm font-semibold py-3 rounded-lg transition">Create Account</button>
+<button id="signup-btn" type="button" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold py-3 rounded-lg transition shadow-md shadow-emerald-900/40">Create Account</button>
+<button id="signin-btn" type="submit" class="w-full bg-[#1a1a1a] hover:bg-neutral-800 border border-neutral-800 text-white text-sm font-semibold py-3 rounded-lg transition">Sign In</button>
 </div>
 </form>
 <div id="forgot-form" class="hidden space-y-3">
@@ -185,7 +200,7 @@ Session
 <p id="auth-error" class="text-xs text-red-400 text-center hidden"></p>
 <p id="auth-notice" class="text-xs text-emerald-400 text-center hidden"></p>
 <p class="text-center text-xs text-gray-600">Your hands stay private — nothing is shared unless you choose.</p>
-<p class="text-center text-xs"><a href="https://discord.gg/KB4rNwnea" target="_blank" rel="noopener" class="text-gray-500 hover:text-emerald-400 transition">Join our Discord</a></p>
+<p class="text-center text-xs"><a href="https://discord.gg/KB4rNwnea" target="_blank" rel="noopener" class="text-gray-500 hover:text-emerald-400 transition">Join our Discord</a><br><span class="text-gray-600">Chat strategy, share hands, and get support.</span></p>
 <p class="text-center text-xs"><a href="/privacy.html" class="text-gray-600 hover:text-emerald-400 transition">Privacy policy</a> · <a href="/terms.html" class="text-gray-600 hover:text-emerald-400 transition">Terms of service</a></p>
 </div>
 </div>

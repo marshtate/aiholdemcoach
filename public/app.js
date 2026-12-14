@@ -442,7 +442,34 @@ else { sessionDot.className = 'w-3 h-3 bg-neutral-700 rounded-full'; }
 } catch {}
 }
 
-document.getElementById('signup-btn').addEventListener('click', async () => {
+let authMode = 'signup';
+const AUTH_PRIMARY = 'w-full bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold py-3 rounded-lg transition shadow-md shadow-emerald-900/40';
+const AUTH_SECONDARY = 'w-full bg-[#1a1a1a] hover:bg-neutral-800 border border-neutral-800 text-white text-sm font-semibold py-3 rounded-lg transition';
+function setAuthMode(mode) {
+authMode = mode;
+const signup = mode === 'signup';
+const tabSignup = document.getElementById('auth-mode-signup');
+const tabSignin = document.getElementById('auth-mode-signin');
+tabSignup.className = 'mode-btn flex-1 text-xs font-semibold py-2 rounded-lg ' + (signup ? 'mode-active' : 'mode-inactive');
+tabSignin.className = 'mode-btn flex-1 text-xs font-semibold py-2 rounded-lg ' + (signup ? 'mode-inactive' : 'mode-active');
+tabSignup.setAttribute('aria-selected', signup ? 'true' : 'false');
+tabSignin.setAttribute('aria-selected', signup ? 'false' : 'true');
+document.getElementById('signup-btn').className = signup ? AUTH_PRIMARY : AUTH_SECONDARY;
+document.getElementById('signin-btn').className = signup ? AUTH_SECONDARY : AUTH_PRIMARY;
+document.getElementById('password-hint').classList.toggle('hidden', !signup);
+document.getElementById('forgot-btn').classList.toggle('hidden', signup);
+document.getElementById('agree-row').classList.toggle('hidden', !signup);
+document.getElementById('password').setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
+}
+document.getElementById('auth-mode-signup').addEventListener('click', () => setAuthMode('signup'));
+document.getElementById('auth-mode-signin').addEventListener('click', () => setAuthMode('signin'));
+document.getElementById('password-toggle').addEventListener('click', () => {
+const pw = document.getElementById('password');
+const show = pw.type === 'password';
+pw.type = show ? 'text' : 'password';
+document.getElementById('password-toggle').setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+});
+async function doSignUp() {
 const email = document.getElementById('email').value, password = document.getElementById('password').value;
 if (!email || !password) { showError('Enter email and password.'); return; }
 const agree = document.getElementById('agree-terms');
@@ -454,9 +481,11 @@ else {
 document.getElementById('resend-btn').classList.remove('hidden');
 showNotice('Account created — check your email to confirm. Didn\'t get it? Resend below.');
 }
-});
+}
+document.getElementById('signup-btn').addEventListener('click', doSignUp);
 document.getElementById('auth-form').addEventListener('submit', async (ev) => {
 ev.preventDefault();
+if (authMode === 'signup') { doSignUp(); return; }
 const raw = document.getElementById('email').value, password = document.getElementById('password').value;
 if (!raw ||!password) { showError('Enter email and password.'); return; }
 let identifier = raw.trim();
