@@ -1671,7 +1671,7 @@ DISCORD_CLIENT_SECRET = os.environ.get("DISCORD_CLIENT_SECRET", "")
 DISCORD_BOT_TOKEN = os.environ.get("DISCORD_BOT_TOKEN", "")
 DISCORD_ROLE_PREMIUM = os.environ.get("DISCORD_ROLE_PREMIUM", "")
 DISCORD_GUILD_ID = os.environ.get("DISCORD_GUILD_ID") or "1549096373977354271"
-DISCORD_FALLBACK_INVITE = "https://discord.gg/KB4rNwnea"
+DISCORD_FALLBACK_INVITE = "https://discord.gg/5VMkqxsmJ6"
 _widget_cache = {"at": 0.0, "data": None}
 
 @app.get("/api/discord/widget")

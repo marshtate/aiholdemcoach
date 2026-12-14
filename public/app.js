@@ -1803,7 +1803,7 @@ html += `<button onclick="shareTonight()" class="bg-emerald-600 hover:bg-emerald
 } else {
 html += `<button onclick="startDiscordLink()" class="bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-semibold px-4 py-2 rounded-lg transition">Connect Discord</button>`;
 }
-const invite = (data && data.invite) || 'https://discord.gg/KB4rNwnea';
+const invite = (data && data.invite) || 'https://discord.gg/5VMkqxsmJ6';
 html += `<a href="${invite}" target="_blank" rel="noopener" class="inline-block bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-semibold px-4 py-2 rounded-lg transition">Join Discord</a>`;
 if (data && !data.ok) html += '<p class="text-[10px] text-gray-600">Server counts unavailable right now - the community is still firing up.</p>';
 el.innerHTML = html;
