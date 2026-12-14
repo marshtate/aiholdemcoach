@@ -49,7 +49,7 @@ never intercepted).
 - Community server "Holdem Coach", guild ID `1549096373977354271`.
 - Server widget: `https://discord.com/api/guilds/1549096373977354271/widget.json`
   (feed = presence + `instant_invite`). Backend `/api/discord/widget` proxies it.
-- Fallback invite shown in app: `https://discord.gg/KB4rNwnea`.
+- Fallback invite shown in app: `https://discord.gg/5VMkqxsmJ6`.
 
 ## Key files
 - `api/index.py` — all backend endpoints (serverless FastAPI on Vercel).
