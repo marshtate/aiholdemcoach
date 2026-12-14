@@ -128,11 +128,11 @@ USAGE_SENTINEL_ANON = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 _usage_gate_warned = False
 
 PLAN_LIMITS = {
-    "free": {"coach": FREE_COACH_LIMIT, "track": FREE_TRACK_LIMIT, "history_days": FREE_HISTORY_DAYS, "recap": True, "recap_daily": 1, "import": False},
-    "pro": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True},
-    "premium": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True},
-    "legacy": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True},
-    "admin": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True},
+    "free": {"coach": FREE_COACH_LIMIT, "track": FREE_TRACK_LIMIT, "history_days": FREE_HISTORY_DAYS, "recap": True, "recap_daily": 1, "import": False, "drills": False},
+    "pro": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True},
+    "premium": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True},
+    "legacy": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True},
+    "admin": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True},
 }
 
 def check_chat_quota(user_email, user_id, mode="chat", ent=None):
@@ -902,6 +902,8 @@ async def chat_endpoint(req: Request):
     if mode == "drill":
         if not user_id:
             return {"reply": "Sign in to train your leaks."}
+        if not (ent.get("limits") or {}).get("drills"):
+            return {"reply": "Leak drills are a Pro feature. Upgrade to get quizzed on scenarios ripped from your own logged hands, with instant feedback on every decision.", "parsed": {}, "paywall": "drill"}
         limit_msg = check_chat_quota(user_email, user_id, "coach", ent)
         if limit_msg:
             return {"reply": limit_msg, "parsed": {}, "quota": "drill", "bullets": ["Hand drills ripped from your own game", "Instant feedback on each decision you make", "Focuses your biggest, costliest leaks"]}
