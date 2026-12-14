@@ -617,6 +617,28 @@ if (event === 'SIGNED_OUT') { showAuth(); }
 handleDiscordCallback();
 sb.auth.getSession().then(({ data: { session } }) => { if (session && !isRecovery()) showApp(); else hideSplash(); });
 if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(function() {}); }
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+e.preventDefault();
+deferredInstallPrompt = e;
+if (localStorage.getItem('aihc_install_dismissed')) return;
+const bar = document.createElement('div');
+bar.id = 'install-bar';
+bar.className = 'fixed left-3 right-3 bottom-24 z-40 bg-[#1a1a1a] border border-emerald-800 rounded-xl px-4 py-3 flex items-center gap-3 shadow-2xl';
+bar.innerHTML = '<p class="text-xs text-gray-300 flex-1">Install AI Holdem Coach for one-tap access at the table.</p><button id="install-btn" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">Install</button><button id="install-dismiss" class="text-gray-500 hover:text-gray-300 text-xs px-1" aria-label="Dismiss install prompt">✕</button>';
+document.body.appendChild(bar);
+document.getElementById('install-btn').addEventListener('click', async () => {
+bar.remove();
+if (!deferredInstallPrompt) return;
+deferredInstallPrompt.prompt();
+await deferredInstallPrompt.userChoice;
+deferredInstallPrompt = null;
+});
+document.getElementById('install-dismiss').addEventListener('click', () => {
+localStorage.setItem('aihc_install_dismissed', '1');
+bar.remove();
+});
+});
 const modeCoachBtn = document.getElementById('mode-coach-btn');
 const modeTrackBtn = document.getElementById('mode-track-btn');
 const modeSessionBtn = document.getElementById('mode-session-btn');
@@ -946,10 +968,15 @@ el.innerHTML = `<div class="text-center py-12 space-y-4 view-in">
 <div class="mx-auto w-16 h-16 rounded-2xl bg-[#1a1a1a] flex items-center justify-center">
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-8 h-8 text-emerald-500"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zM8.25 10.5a.75.75 0 00-.75.75v2.25a.75.75 0 001.5 0v-2.25a.75.75 0 00-.75-.75zm3.75 0a.75.75 0 00-.75.75v3.75a.75.75 0 001.5 0V11.25a.75.75 0 00-.75-.75zm3.75 0a.75.75 0 00-.75.75v1.5a.75.75 0 001.5 0v-1.5a.75.75 0 00-.75-.75z" clip-rule="evenodd"/></svg>
 </div>
-<p class="text-lg font-semibold">No data yet.</p>
-<p class="text-sm text-gray-500">Log your first hand in Track mode to start building stats, buy-in history, and profit trends.</p>
+<p class="text-lg font-semibold">Let's get your first night logged.</p>
+<p class="text-sm text-gray-500">Three quick wins to get started:</p>
+<div class="text-left max-w-xs mx-auto space-y-2.5 text-sm text-gray-300">
+<div class="flex items-start gap-2.5"><span class="w-5 h-5 rounded-md bg-emerald-600 text-[11px] font-bold flex items-center justify-center text-white flex-shrink-0 mt-0.5">1</span><span>Log a hand in <span class="font-semibold text-gray-100">Track</span> mode — cards, action, result.</span></div>
+<div class="flex items-start gap-2.5"><span class="w-5 h-5 rounded-md bg-emerald-600 text-[11px] font-bold flex items-center justify-center text-white flex-shrink-0 mt-0.5">2</span><span>Ask <span class="font-semibold text-gray-100">Coach</span> about a tough spot from your last game.</span></div>
+<div class="flex items-start gap-2.5"><span class="w-5 h-5 rounded-md bg-emerald-600 text-[11px] font-bold flex items-center justify-center text-white flex-shrink-0 mt-0.5">3</span><span>Start a <span class="font-semibold text-gray-100">Session</span> next game night — buy-in now, cash-out when you call it.</span></div>
+</div>
 <div class="flex justify-center">
-<button onclick="goToTab('chat')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition shadow-md shadow-emerald-900/40">Start tracking</button>
+<button onclick="goToTab('chat')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition shadow-md shadow-emerald-900/40">Log your first hand</button>
 </div>
 </div>`;
 return;
