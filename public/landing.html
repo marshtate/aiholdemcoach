@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-black">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#000000">
+<meta name="description" content="AI Holdem Coach is a poker session tracker and hand-history coach for home-game players. Log your hands, get AI reads on tough spots, and track your profit over time.">
+<meta property="og:title" content="AI Holdem Coach">
+<meta property="og:description" content="Track your poker sessions, get AI coaching on tough hands, and see your profit trends. Built for home-game players.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.aiholdemcoach.com/">
+<meta property="og:image" content="https://www.aiholdemcoach.com/logo-512.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>AI Holdem Coach — Your pocket poker analyst</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+// Signed-in players go straight to the app; auth email links land here with a token hash and get forwarded to /login.
+(function () {
+  if (location.hash && /access_token|type=recovery|type=signup/.test(location.hash)) {
+    location.replace('/login' + location.hash);
+    return;
+  }
+  if (/[?&]home=1/.test(location.search)) return;
+  try {
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && /^sb-.*-auth-token$/.test(k) && localStorage.getItem(k)) {
+        location.replace('/app');
+        return;
+      }
+    }
+  } catch (e) {}
+})();
+</script>
+</head>
+<body class="bg-black text-gray-100 font-sans">
+<div class="max-w-3xl mx-auto px-5">
+<header class="flex items-center justify-between py-5">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-xl overflow-hidden ring-2 ring-emerald-500/40"><img src="/logo-512.png" alt="AI Holdem Coach logo" class="w-full h-full object-cover"></div>
+<span class="font-semibold tracking-tight">AI Holdem Coach</span>
+</div>
+<nav class="flex items-center gap-4 text-sm">
+<a href="/pricing" class="text-gray-400 hover:text-emerald-400 transition">Pricing</a>
+<a href="https://discord.gg/5VMkqxsmJ6" target="_blank" rel="noopener" class="text-gray-400 hover:text-emerald-400 transition">Discord</a>
+<a href="/login" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-4 py-2 rounded-lg transition">Sign in</a>
+</nav>
+</header>
+
+<section class="text-center py-14 space-y-6">
+<div class="w-24 h-24 mx-auto rounded-2xl overflow-hidden ring-2 ring-emerald-500/40 ring-offset-4 ring-offset-black shadow-lg shadow-emerald-500/10"><img src="/logo-512.png" alt="AI Holdem Coach logo" class="w-full h-full object-cover"></div>
+<h1 class="text-4xl font-bold tracking-tight">Your pocket poker analyst</h1>
+<p class="text-gray-400 max-w-xl mx-auto leading-relaxed">Real reads on every hand, session tracking that actually adds up, and stats that show whether you're winning — built for home-game players, not pros with a solver farm.</p>
+<div class="flex flex-col sm:flex-row gap-3 justify-center">
+<a href="/login" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-6 py-3 rounded-lg transition shadow-md shadow-emerald-900/40">Create free account</a>
+<a href="/pricing" class="bg-[#1a1a1a] hover:bg-neutral-800 border border-neutral-800 text-white font-semibold px-6 py-3 rounded-lg transition">See pricing</a>
+</div>
+<p class="text-xs text-gray-600">Free to start · New accounts get 7 days of Pro free, no card needed · 18+</p>
+</section>
+
+<section class="py-8 space-y-4">
+<h2 class="text-xl font-bold tracking-tight text-center">How it works</h2>
+<div class="grid sm:grid-cols-3 gap-3">
+<div class="bg-[#1a1a1a] rounded-xl p-5 border border-neutral-800 space-y-2">
+<span class="w-7 h-7 rounded-lg bg-emerald-600 text-sm font-bold flex items-center justify-center text-white">1</span>
+<h3 class="font-semibold">Track your hands</h3>
+<p class="text-sm text-gray-400 leading-relaxed">Log hands, buy-ins, and cash-outs as you play — or just your buy-in and result for the night. Import past sessions and hand histories too.</p>
+</div>
+<div class="bg-[#1a1a1a] rounded-xl p-5 border border-neutral-800 space-y-2">
+<span class="w-7 h-7 rounded-lg bg-emerald-600 text-sm font-bold flex items-center justify-center text-white">2</span>
+<h3 class="font-semibold">Get AI coaching</h3>
+<p class="text-sm text-gray-400 leading-relaxed">Paste any hand — cards, board, position — and get an instant read with hand tier and strength score. Study spots after the game, not during it.</p>
+</div>
+<div class="bg-[#1a1a1a] rounded-xl p-5 border border-neutral-800 space-y-2">
+<span class="w-7 h-7 rounded-lg bg-emerald-600 text-sm font-bold flex items-center justify-center text-white">3</span>
+<h3 class="font-semibold">Review your results</h3>
+<p class="text-sm text-gray-400 leading-relaxed">Profit, ROI, and buy-in trends across every session, plus leaderboards with the friends you actually play with.</p>
+</div>
+</div>
+</section>
+
+<section class="py-8">
+<div class="bg-[#1a1a1a] rounded-2xl border border-neutral-800 p-6 text-center space-y-3">
+<h2 class="text-xl font-bold tracking-tight">Free to start. Pro when you're ready.</h2>
+<p class="text-sm text-gray-400 max-w-lg mx-auto leading-relaxed">Free covers daily coaching and tracking. Pro ($6.99/mo) unlocks unlimited coaching, full history, recaps, and imports. Premium ($11.99/mo) adds priority support and early access.</p>
+<a href="/pricing" class="inline-block text-emerald-400 hover:text-emerald-300 font-semibold text-sm transition">Compare plans &rarr;</a>
+</div>
+</section>
+
+<section class="py-8 space-y-3 max-w-xl mx-auto text-center">
+<h2 class="text-xl font-bold tracking-tight">Built by a home-game host</h2>
+<p class="text-sm text-gray-400 leading-relaxed">AI Holdem Coach started as a way to settle the eternal Monday-night questions — who's actually up, which hands were misplayed, and whether anyone's getting better. It's made for low-stakes home games and the people who play them: quick to log, honest about the numbers, and focused on getting a little better every week.</p>
+<p class="text-sm text-gray-400">Questions or feedback? <a href="mailto:aiholdemcoachsup@gmail.com" class="text-emerald-400 hover:text-emerald-300">aiholdemcoachsup@gmail.com</a> or <a href="https://discord.gg/5VMkqxsmJ6" target="_blank" rel="noopener" class="text-emerald-400 hover:text-emerald-300">join the Discord</a> — chat strategy, share hands, and get support.</p>
+</section>
+
+<footer class="py-8 border-t border-neutral-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-600">
+<p>AI Holdem Coach — study tool, not a gambling service. Play responsibly. 18+</p>
+<div class="flex gap-4">
+<a href="/pricing" class="hover:text-emerald-400 transition">Pricing</a>
+<a href="/privacy.html" class="hover:text-emerald-400 transition">Privacy policy</a>
+<a href="/terms.html" class="hover:text-emerald-400 transition">Terms of service</a>
+</div>
+</footer>
+</div>
+</body>
+</html>
