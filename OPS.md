@@ -54,7 +54,7 @@ never intercepted).
 ## Key files
 - `api/index.py` — all backend endpoints (serverless FastAPI on Vercel).
 - `public/app.js` — single-page frontend logic.
-- `public/index.html` — markup, settings modal, auth screen.
+- `public/app.html` — markup, settings modal, auth screen.
 - `supabase/schema.sql` — manual SQL migrations.
 
 ## Test scripts (in macOS tmpdir)
