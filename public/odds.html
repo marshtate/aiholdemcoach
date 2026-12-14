@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-black">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#000000">
+<meta name="description" content="Free poker odds calculator: count your outs, get your equity on the flop and turn, and check whether the pot is offering you the right price to call.">
+<meta property="og:title" content="Poker Odds Calculator — AI Holdem Coach">
+<meta property="og:description" content="Count your outs, get your equity, and check your pot odds. Free, no signup.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.aiholdemcoach.com/odds">
+<meta property="og:image" content="https://www.aiholdemcoach.com/logo-512.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Poker Odds Calculator — AI Holdem Coach</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body class="bg-black text-gray-100 font-sans">
+<div class="max-w-3xl mx-auto px-5">
+<header class="flex items-center justify-between py-5">
+<a href="/?home=1" class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-xl overflow-hidden ring-2 ring-emerald-500/40"><img src="/logo-512.png" alt="AI Holdem Coach logo" class="w-full h-full object-cover"></div>
+<span class="font-semibold tracking-tight">AI Holdem Coach</span>
+</a>
+<nav class="flex items-center gap-4 text-sm">
+<a href="/pricing" class="text-gray-400 hover:text-emerald-400 transition">Pricing</a>
+<a href="/login" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-4 py-2 rounded-lg transition">Sign in</a>
+</nav>
+</header>
+
+<section class="py-8 space-y-3 text-center">
+<h1 class="text-3xl font-bold tracking-tight">Poker odds calculator</h1>
+<p class="text-gray-400 max-w-lg mx-auto leading-relaxed">Count your outs, see your equity, and check whether the pot is giving you the right price to call.</p>
+</section>
+
+<section class="grid sm:grid-cols-2 gap-3 pb-6">
+<div class="bg-[#1a1a1a] border border-neutral-800 rounded-2xl p-5 space-y-4">
+<h2 class="font-semibold">Your outs</h2>
+<div>
+<label for="outs" class="text-xs font-medium text-gray-400 uppercase tracking-wider">Outs</label>
+<input id="outs" type="number" min="1" max="20" value="9" inputmode="numeric" class="mt-1.5 w-full bg-black text-gray-100 text-sm rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-emerald-500 border border-neutral-800">
+<p class="text-[11px] text-gray-500 mt-1.5">Flush draw = 9 · open-ended straight = 8 · gutshot = 4 · two overcards = 6</p>
+</div>
+<div class="grid grid-cols-2 gap-3 text-center">
+<div class="bg-black rounded-xl border border-neutral-800 p-3">
+<p class="text-[11px] text-gray-500 uppercase tracking-wider">Flop → river</p>
+<p id="eq-flop" class="text-2xl font-bold text-emerald-400 mt-1">35%</p>
+</div>
+<div class="bg-black rounded-xl border border-neutral-800 p-3">
+<p class="text-[11px] text-gray-500 uppercase tracking-wider">Turn → river</p>
+<p id="eq-turn" class="text-2xl font-bold text-emerald-400 mt-1">20%</p>
+</div>
+</div>
+</div>
+
+<div class="bg-[#1a1a1a] border border-neutral-800 rounded-2xl p-5 space-y-4">
+<h2 class="font-semibold">Pot odds</h2>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<label for="pot" class="text-xs font-medium text-gray-400 uppercase tracking-wider">Pot ($)</label>
+<input id="pot" type="number" min="0" step="any" value="20" inputmode="decimal" class="mt-1.5 w-full bg-black text-gray-100 text-sm rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-emerald-500 border border-neutral-800">
+</div>
+<div>
+<label for="call" class="text-xs font-medium text-gray-400 uppercase tracking-wider">To call ($)</label>
+<input id="call" type="number" min="0" step="any" value="5" inputmode="decimal" class="mt-1.5 w-full bg-black text-gray-100 text-sm rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-emerald-500 border border-neutral-800">
+</div>
+</div>
+<div class="bg-black rounded-xl border border-neutral-800 p-3 text-center">
+<p class="text-[11px] text-gray-500 uppercase tracking-wider">Equity you need</p>
+<p id="eq-needed" class="text-2xl font-bold text-gray-100 mt-1">20%</p>
+</div>
+<p id="verdict" class="text-sm text-center leading-relaxed"></p>
+</div>
+</section>
+
+<section class="pb-8 space-y-3 max-w-xl mx-auto text-sm text-gray-400 leading-relaxed">
+<h2 class="text-lg font-bold text-gray-100 tracking-tight">How to use it at the table</h2>
+<p><span class="text-gray-200 font-semibold">Outs</span> are the unseen cards that make your hand. A flush draw has 9, an open-ended straight draw 8, a gutshot 4. Multiply by 4 on the flop (two cards to come) or by 2 on the turn for a quick equity estimate — this calculator uses the exact math.</p>
+<p><span class="text-gray-200 font-semibold">Pot odds</span> tell you the equity you need to break even: call ÷ (pot + call). If your draw's equity beats that number, calling makes money over time — before counting implied odds, the extra you'll win when you hit and they pay you off.</p>
+<p>Want this done for you on your actual hands, with your tendencies tracked over time? That's the app.</p>
+<div class="text-center pt-2">
+<a href="/login" class="inline-block bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-6 py-3 rounded-lg transition shadow-md shadow-emerald-900/40">Create free account</a>
+</div>
+</section>
+
+<footer class="py-8 border-t border-neutral-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-600">
+<p>AI Holdem Coach — study tool, not a gambling service. Play responsibly. 18+</p>
+<div class="flex gap-4">
+<a href="/?home=1" class="hover:text-emerald-400 transition">Home</a>
+<a href="/pricing" class="hover:text-emerald-400 transition">Pricing</a>
+<a href="/privacy.html" class="hover:text-emerald-400 transition">Privacy policy</a>
+<a href="/terms.html" class="hover:text-emerald-400 transition">Terms of service</a>
+</div>
+</footer>
+</div>
+<script>
+function equity(outs, cardsToCome) {
+  // Exact: 1 - C(47-outs, cards)/C(47, cards) on flop (47 unseen), turn 46 unseen.
+  var unseen = cardsToCome === 2 ? 47 : 46;
+  var miss = 1;
+  for (var i = 0; i < cardsToCome; i++) miss *= (unseen - outs - i) / (unseen - i);
+  return 1 - miss;
+}
+function pct(x) { return Math.round(x * 100) + '%'; }
+function update() {
+  var outs = Math.max(1, Math.min(20, parseFloat(document.getElementById('outs').value) || 0));
+  var pot = Math.max(0, parseFloat(document.getElementById('pot').value) || 0);
+  var call = Math.max(0, parseFloat(document.getElementById('call').value) || 0);
+  var flop = equity(outs, 2), turn = equity(outs, 1);
+  document.getElementById('eq-flop').textContent = pct(flop);
+  document.getElementById('eq-turn').textContent = pct(turn);
+  var needed = (pot + call) > 0 ? call / (pot + call) : 0;
+  document.getElementById('eq-needed').textContent = pct(needed);
+  var v = document.getElementById('verdict');
+  if (call <= 0) { v.textContent = 'Enter a call amount to see the verdict.'; v.className = 'text-sm text-center leading-relaxed text-gray-500'; return; }
+  var goodTurn = turn >= needed, goodFlop = flop >= needed;
+  if (goodTurn) { v.innerHTML = '<span class="text-emerald-400 font-semibold">Profitable call</span> — your draw hits often enough even with one card to come.'; }
+  else if (goodFlop) { v.innerHTML = '<span class="text-amber-400 font-semibold">Close</span> — the price works with two cards to come, but not on the turn alone. Implied odds decide it.'; }
+  else { v.innerHTML = '<span class="text-red-400 font-semibold">Fold</span> — the pot isn\'t offering enough for this draw at this price.'; }
+  v.className = 'text-sm text-center leading-relaxed text-gray-400';
+}
+['outs','pot','call'].forEach(function (id) { document.getElementById(id).addEventListener('input', update); });
+update();
+</script>
+</body>
+</html>

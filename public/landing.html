@@ -13,6 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>AI Holdem Coach — Your pocket poker analyst</title>
 <script src="https://cdn.tailwindcss.com"></script>
+<script defer src="/_vercel/insights/script.js"></script>
 <script>
 // Signed-in players go straight to the app; auth email links land here with a token hash and get forwarded to /login.
 (function () {
@@ -79,6 +80,29 @@
 </div>
 </section>
 
+<section class="py-8 space-y-4">
+<h2 class="text-xl font-bold tracking-tight text-center">See it in action</h2>
+<div class="grid sm:grid-cols-2 gap-3">
+<div class="bg-[#1a1a1a] rounded-2xl border border-neutral-800 p-5 space-y-3">
+<p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">Coach</p>
+<div class="bg-black rounded-xl border border-neutral-800 p-3 text-sm text-gray-300">AKo on the button, flop K♠ 7♦ 2♣. Villain donks pot. Call or raise?</div>
+<div class="bg-emerald-900/30 border border-emerald-800 rounded-xl p-3 text-sm text-gray-200 leading-relaxed">Top pair, top kicker on a dry board — you're way ahead of his donking range. <span class="text-emerald-300 font-semibold">Call</span> and let him keep bluffing; raising folds out everything you beat.</div>
+</div>
+<div class="bg-[#1a1a1a] rounded-2xl border border-neutral-800 p-5 space-y-3">
+<p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">Your run</p>
+<div class="flex items-end justify-between">
+<div><p class="text-3xl font-bold text-emerald-400">+$218.05</p><p class="text-xs text-gray-500 mt-1">30 nights · 20–10 record</p></div>
+<div class="text-right"><p class="text-2xl font-bold font-mono text-amber-400">+$42.20</p><p class="text-xs text-gray-500">best night</p></div>
+</div>
+<div class="space-y-1.5 text-xs text-gray-400">
+<div class="flex justify-between"><span>Win rate</span><span class="text-gray-200 font-semibold">67%</span></div>
+<div class="flex justify-between"><span>Biggest leak</span><span class="text-gray-200 font-semibold">Calling river bets</span></div>
+<div class="flex justify-between"><span>Next drill</span><span class="text-emerald-300 font-semibold">River decisions</span></div>
+</div>
+</div>
+</div>
+</section>
+
 <section class="py-8">
 <div class="bg-[#1a1a1a] rounded-2xl border border-neutral-800 p-6 text-center space-y-3">
 <h2 class="text-xl font-bold tracking-tight">Free to start. Pro when you're ready.</h2>
@@ -96,6 +120,7 @@
 <footer class="py-8 border-t border-neutral-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-600">
 <p>AI Holdem Coach — study tool, not a gambling service. Play responsibly. 18+</p>
 <div class="flex gap-4">
+<a href="/odds" class="hover:text-emerald-400 transition">Odds calculator</a>
 <a href="/pricing" class="hover:text-emerald-400 transition">Pricing</a>
 <a href="/privacy.html" class="hover:text-emerald-400 transition">Privacy policy</a>
 <a href="/terms.html" class="hover:text-emerald-400 transition">Terms of service</a>
