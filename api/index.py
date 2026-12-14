@@ -12,12 +12,31 @@ import urllib.parse
 import urllib.error
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, HTMLResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from groq import Groq
 from treys import Card, Evaluator
 from supabase import create_client, Client
 
 app = FastAPI()
+
+NOT_FOUND_HTML = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Page not found — AI Holdem Coach</title>
+<style>body{margin:0;background:#000;color:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px;box-sizing:border-box}.card{max-width:360px}img{width:96px;height:96px;border-radius:16px}h1{font-size:22px;margin:20px 0 8px}p{color:#9ca3af;font-size:14px;line-height:1.5}a{display:inline-block;margin-top:18px;background:#059669;color:#fff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:10px}</style>
+</head><body><div class="card">
+<img src="/logo-512.png" alt="AI Holdem Coach logo">
+<h1>That hand doesn't exist</h1>
+<p>The page you're looking for isn't here — it may have been folded, moved, or never dealt.</p>
+<a href="/">Back to AI Holdem Coach</a>
+</div></body></html>"""
+
+@app.exception_handler(StarletteHTTPException)
+async def branded_404(request: Request, exc: StarletteHTTPException):
+	if exc.status_code == 404 and not request.url.path.startswith("/api"):
+		return HTMLResponse(NOT_FOUND_HTML, status_code=404)
+	return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
 
 app.add_middleware(CORSMiddleware,
 allow_origins=["*"],
