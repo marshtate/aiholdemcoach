@@ -222,6 +222,14 @@ Send me any hand - your cards, the board, your position - and I'll give you a re
 </div>
 </main>
 <footer id="chat-footer" class="p-3 pb-[calc(env(safe-area-inset-bottom)+96px)] bg-black/90 border-t border-neutral-800 flex-shrink-0">
+<div id="deep-toggle-row" class="hidden mb-2">
+<button type="button" id="deep-toggle-btn" aria-pressed="false" onclick="toggleDeep()" class="w-full flex items-center gap-2 bg-[#1a1a1a] border border-neutral-800 rounded-xl px-3 py-2 text-left transition hover:border-purple-500/50">
+<span class="text-xs font-semibold text-purple-400">Deep analysis</span>
+<span class="text-[10px] font-semibold text-purple-300 bg-purple-900/50 border border-purple-800 rounded-full px-1.5 py-0.5">Premium</span>
+<span class="text-[11px] text-gray-500 flex-1">Range-based, street-by-street breakdown</span>
+<span id="deep-toggle-state" class="text-[11px] font-semibold text-gray-500">Off</span>
+</button>
+</div>
 <div id="quick-chips" class="hidden flex items-center gap-2 mb-2 overflow-x-auto no-scrollbar"></div>
 <p id="quota-pill" class="hidden text-[10px] text-gray-500 mb-1"></p>
 <form id="chat-form" class="flex items-center gap-2" onsubmit="sendMessage(event)">
@@ -314,7 +322,7 @@ Send me any hand - your cards, the board, your position - and I'll give you a re
 <p class="font-semibold text-purple-400">Premium</p>
 <p class="text-sm font-bold text-gray-200">$11.99<span class="text-[10px] text-gray-500 font-normal">/mo</span></p>
 </div>
-<p class="text-xs text-gray-500">Everything in Pro, priority support, and early access to new features.</p>
+<p class="text-xs text-gray-500">Everything in Pro, plus deep analysis: range-based, street-by-street hand breakdowns with the math and alternative lines. Priority support and early access included.</p>
 <button onclick="openCheckout('premium')" class="w-full mt-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">Upgrade to Premium</button>
 </div>
 </div>
