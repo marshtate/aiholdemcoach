@@ -112,6 +112,9 @@ DISCORD_SUPPORT_WEBHOOK_URL = os.environ.get("DISCORD_SUPPORT_WEBHOOK_URL")
 USER_AGENT = "AIHoldemCoach (https://aiholdemcoach.com, v1.0)"
 
 CHAT_DAILY_LIMIT = int(os.environ.get("CHAT_DAILY_LIMIT", "300"))
+MAX_MESSAGE_CHARS = int(os.environ.get("MAX_MESSAGE_CHARS", "4000"))
+MAX_HISTORY_CHARS = int(os.environ.get("MAX_HISTORY_CHARS", "2000"))
+NORMAL_MAX_TOKENS = int(os.environ.get("NORMAL_MAX_TOKENS", "800"))
 CHAT_GLOBAL_DAILY_LIMIT = int(os.environ.get("CHAT_GLOBAL_DAILY_LIMIT", "3000"))
 CHAT_WHITELIST = {e.strip().lower() for e in os.environ.get("CHAT_WHITELIST", "").split(",") if e.strip()}
 FREE_COACH_LIMIT = int(os.environ.get("FREE_COACH_LIMIT", "5"))
@@ -156,13 +159,16 @@ def check_chat_quota(user_email, user_id, mode="chat", ent=None):
 	except Exception as exc:
 		if not _usage_gate_warned:
 			_usage_gate_warned = True
-			discord_ping(f"Usage gate not installed (run schema.sql v4 block): {exc}")
-		return None
+			discord_ping(f"Usage gate error (failing closed): {exc}")
+		return "Coach is temporarily unavailable. Try again in a few minutes!"
 	rows = res.data if isinstance(res.data, list) else ([res.data] if res.data else [])
 	row = rows[0] if rows else {}
 	g_count = row.get("g_chats") or row.get("g_count") or 0
 	if g_count > CHAT_GLOBAL_DAILY_LIMIT:
 		return "Coach is at capacity for today. Try again tomorrow!"
+	u_total = row.get("u_chats") or row.get("u_count") or ((row.get("u_coach") or 0) + (row.get("u_track") or 0) + (row.get("u_recap") or 0))
+	if u_total > CHAT_DAILY_LIMIT:
+		return "You've hit today's fair-use limit. It resets tomorrow!"
 	if not ent or ent.get("tier") != "free":
 		return None
 	limits = ent.get("limits") or {}
@@ -313,6 +319,8 @@ def verify_stripe_signature(payload, signature):
 				parts[k] = v
 		ts = parts.get("t", "")
 		expected = parts.get("v1", "")
+		if not ts.isdigit() or abs(time.time() - int(ts)) > 300:
+			return False
 		signed = (ts + "." + payload.decode()).encode()
 		digest = hmac.new(STRIPE_WEBHOOK_SECRET.encode(), signed, hashlib.sha256).hexdigest()
 		return hmac.compare_digest(digest, expected)
@@ -522,7 +530,7 @@ def run_pipeline(user_input, mode, user_id=None, units="dollars", deep=False):
     if units and units in ("bb", "chips"):
         messages[0]["content"] += f" The player is tracking this session in {units}. Report amounts exactly as stated, in {units}, without converting."
     try:
-        response = groq_ask(messages, tools=tools, tool_choice="auto", max_tokens=DEEP_MAX_TOKENS if deep else None)
+        response = groq_ask(messages, tools=tools, tool_choice="auto", max_tokens=DEEP_MAX_TOKENS if deep else NORMAL_MAX_TOKENS)
     except Exception as e:
         return f"AI error: {str(e)}", {}, session, False, False, []
     msg = response.choices[0].message
@@ -625,7 +633,7 @@ def run_pipeline(user_input, mode, user_id=None, units="dollars", deep=False):
         {"role": "user", "content": f"Asked: {user_input}\nData: {eval_data.strip()}"}
     ]
     try:
-        second = groq_ask(clean, max_tokens=DEEP_MAX_TOKENS if deep else None)
+        second = groq_ask(clean, max_tokens=DEEP_MAX_TOKENS if deep else NORMAL_MAX_TOKENS)
         return second.choices[0].message.content, parsed, session, tool_called, False, logged_hands
     except Exception:
         return format_track(parsed, session), parsed, session, tool_called, False, logged_hands
@@ -674,7 +682,7 @@ def recap_turn(user_input, user_id, session_id):
             msgs.append({"role": m["role"], "content": m["content"]})
         msgs.append({"role": "user", "content": user_input})
         try:
-            resp = groq_ask(msgs)
+            resp = groq_ask(msgs, max_tokens=NORMAL_MAX_TOKENS)
             reply = resp.choices[0].message.content or ""
         except Exception as e:
             return f"AI error: {str(e)}", sid
@@ -803,10 +811,10 @@ def performance_insight_turn(user_input, user_id, history=None):
 	          f"PLAYER DATA\n{summary}")
 	msgs = [{"role": "system", "content": system}]
 	if history:
-		msgs.extend([{"role": h.get("role") if h.get("role") in ("user", "assistant") else "user", "content": h.get("content", "")} for h in history[-16:]])
+		msgs.extend([{"role": h.get("role") if h.get("role") in ("user", "assistant") else "user", "content": str(h.get("content", ""))[:MAX_HISTORY_CHARS]} for h in history[-16:]])
 	msgs.append({"role": "user", "content": user_input})
 	try:
-		resp = groq_ask(msgs)
+		resp = groq_ask(msgs, max_tokens=NORMAL_MAX_TOKENS)
 		return resp.choices[0].message.content or "Could not analyze that right now."
 	except Exception as e:
 		return f"AI error: {str(e)}"
@@ -871,10 +879,10 @@ def drill_turn(user_input, user_id, history=None):
 	          f"PLAYER DATA\n{ctx}")
 	msgs = [{"role": "system", "content": system}]
 	if history:
-		msgs.extend([{"role": h.get("role") if h.get("role") in ("user", "assistant") else "user", "content": h.get("content", "")} for h in history[-16:]])
+		msgs.extend([{"role": h.get("role") if h.get("role") in ("user", "assistant") else "user", "content": str(h.get("content", ""))[:MAX_HISTORY_CHARS]} for h in history[-16:]])
 	msgs.append({"role": "user", "content": user_input})
 	try:
-		resp = groq_ask(msgs)
+		resp = groq_ask(msgs, max_tokens=NORMAL_MAX_TOKENS)
 		return resp.choices[0].message.content or "Could not build a drill right now."
 	except Exception as e:
 		return f"AI error: {str(e)}"
@@ -887,8 +895,10 @@ async def chat_endpoint(req: Request):
         body = await req.json()
     except:
         return {"reply": "Could not read your message."}
-    user_input = body.get("message", "")
+    user_input = str(body.get("message", ""))[:MAX_MESSAGE_CHARS]
     mode = body.get("mode", "coach")
+    if mode not in ("coach", "track", "session", "recap", "review", "drill"):
+        return {"reply": "Unknown mode.", "parsed": {}}
     units = body.get("units", "dollars")
     auth_header = req.headers.get("authorization", "")
     user_id = None
@@ -1620,6 +1630,9 @@ async def import_screenshot(req: Request):
     ent = entitlement(uid, email)
     if not (ent.get("limits") or {}).get("import"):
         return {"error": "Importing hand histories is a Pro feature. Upgrade to unlock it.", "paywall": "import"}
+    limit_msg = check_chat_quota(email, uid, "coach", ent)
+    if limit_msg:
+        return {"error": limit_msg}
     try:
         body = await req.json()
     except Exception:
@@ -2671,7 +2684,9 @@ async def resolve_login_endpoint(req: Request):
         email = None
     if not email:
         return {"error": "user not found"}
-    return {"email": email}
+    local, _, domain = email.partition("@")
+    masked = (local[:1] + "***@" + domain) if local else "***"
+    return {"email_hint": masked, "error": "Sign in with your email address instead of your username."}
 
 @app.get("/api/usage")
 async def usage_endpoint(req: Request):
