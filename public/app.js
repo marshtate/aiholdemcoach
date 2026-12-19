@@ -17,6 +17,7 @@ let reviewActive = false;
 let reviewHistory = [];
 let drillActive = false;
 let drillHistory = [];
+let deepActive = localStorage.getItem('aihc_deep_analysis') === '1';
 let activeTab = null;
 let recapSessionId = null;
 let __usage = null;
@@ -139,6 +140,7 @@ setTimeout(appendTrialEndCard, 400);
 }
 updatePlanLabel();
 updateQuotaPill();
+updateDeepToggle();
 const hv = document.getElementById('home-view');
 if (hv && !hv.classList.contains('hidden')) loadHome();
 }
@@ -681,7 +683,32 @@ document.getElementById('user-input').placeholder = ph;
 renderQuickChips();
 refreshSessionBanner();
 }
+function deepAllowed() {
+return !__usage || !!(__usage.limits && __usage.limits.deep);
+}
+function updateDeepToggle() {
+const row = document.getElementById('deep-toggle-row');
+if (!row) return;
+const show = currentMode === 'coach' && !recapActive && !reviewActive && !drillActive;
+row.classList.toggle('hidden', !show);
+if (!show) return;
+if (deepActive && __usage && !deepAllowed()) { deepActive = false; localStorage.setItem('aihc_deep_analysis', '0'); }
+const btn = document.getElementById('deep-toggle-btn');
+const state = document.getElementById('deep-toggle-state');
+if (btn) {
+btn.setAttribute('aria-pressed', deepActive ? 'true' : 'false');
+btn.className = 'w-full flex items-center gap-2 rounded-xl px-3 py-2 text-left transition border ' + (deepActive ? 'bg-purple-950/60 border-purple-500/60' : 'bg-[#1a1a1a] border-neutral-800 hover:border-purple-500/50');
+}
+if (state) { state.textContent = deepActive ? 'On' : 'Off'; state.className = 'text-[11px] font-semibold ' + (deepActive ? 'text-purple-300' : 'text-gray-500'); }
+}
+function toggleDeep() {
+if (!deepActive && __usage && !deepAllowed()) { showPlanModal(); return; }
+deepActive = !deepActive;
+localStorage.setItem('aihc_deep_analysis', deepActive ? '1' : '0');
+updateDeepToggle();
+}
 function renderQuickChips() {
+updateDeepToggle();
 const chips = document.getElementById('quick-chips');
 if (recapActive || reviewActive || drillActive) { chips.classList.add('hidden'); chips.innerHTML = ''; return; }
 if (currentMode !== 'track' && currentMode !== 'session') { chips.classList.add('hidden'); chips.innerHTML = ''; return; }
@@ -1517,6 +1544,7 @@ const lb = appendTyping(chatbox);
 const { data: { session } } = await sb.auth.getSession();
 const mode = recapActive ? 'recap' : reviewActive ? 'review' : drillActive ? 'drill' : currentMode;
 const body = { message: text, mode, units: currentUnits };
+if (mode === 'coach' && deepActive) body.deep = true;
 if (recapActive && recapSessionId) body.session_id = recapSessionId;
 if (reviewActive) body.history = reviewHistory;
 if (drillActive) body.history = drillHistory;
@@ -1537,6 +1565,7 @@ if (drillActive && data.reply && !data.error) drillHistory.push({ role: 'user', 
 }
 if (!recapActive && !reviewActive && !drillActive) cachedHistory = null;
 if (data.paywall) {
+if (data.paywall === 'deep') { deepActive = false; localStorage.setItem('aihc_deep_analysis', '0'); updateDeepToggle(); }
 if (recapActive) { recapActive = false; recapSessionId = null; refreshSessionBanner(); renderQuickChips(); }
 if (reviewActive) exitReview();
 if (drillActive) exitDrill();

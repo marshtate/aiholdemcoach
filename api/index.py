@@ -57,7 +57,7 @@ except Exception as exc:
 
 GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile"]
 
-def groq_ask(messages, tools=None, tool_choice=None):
+def groq_ask(messages, tools=None, tool_choice=None, max_tokens=None):
 	last_err = None
 	for model in GROQ_MODELS:
 		for attempt in range(2):
@@ -66,6 +66,8 @@ def groq_ask(messages, tools=None, tool_choice=None):
 				if tools is not None:
 					kwargs["tools"] = tools
 					kwargs["tool_choice"] = tool_choice
+				if max_tokens:
+					kwargs["max_tokens"] = max_tokens
 				return groq_client.chat.completions.create(**kwargs)
 			except Exception as e:
 				last_err = e
@@ -128,11 +130,11 @@ USAGE_SENTINEL_ANON = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 _usage_gate_warned = False
 
 PLAN_LIMITS = {
-    "free": {"coach": FREE_COACH_LIMIT, "track": FREE_TRACK_LIMIT, "history_days": FREE_HISTORY_DAYS, "recap": True, "recap_daily": 1, "import": False, "drills": False},
-    "pro": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True},
-    "premium": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True},
-    "legacy": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True},
-    "admin": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True},
+    "free": {"coach": FREE_COACH_LIMIT, "track": FREE_TRACK_LIMIT, "history_days": FREE_HISTORY_DAYS, "recap": True, "recap_daily": 1, "import": False, "drills": False, "deep": False},
+    "pro": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "deep": False},
+    "premium": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "deep": True},
+    "legacy": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "deep": False},
+    "admin": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "deep": True},
 }
 
 def check_chat_quota(user_email, user_id, mode="chat", ent=None):
@@ -445,12 +447,30 @@ def get_session_context(user_id):
     return None
 coach_system = "You are a poker coach. When a player describes their hand WITH a board, use evaluate_poker_hand. When they describe ONLY hole cards, use preflop_advice. Respond in 2-3 short sentences. Talk like a friend texting from the table."
 
+# Premium deep analysis: same model chain as every tier - the difference is
+# depth (range-based, street-by-street, more output tokens), not speed.
+DEEP_MAX_TOKENS = 1800
+deep_system = (
+    "You are a poker coach giving a DEEP hand analysis. When a player describes their hand WITH a board, "
+    "use evaluate_poker_hand. When they describe ONLY hole cards, use preflop_advice. "
+    "Then give a full breakdown in plain text (no markdown tables), about 350-550 words, with these labelled sections: "
+    "Verdict (the bottom-line play in 1-2 sentences); "
+    "Range read (the opponent range this line represents, and how hero's hand sits against that range - value, bluff-catcher, draw, or air - narrowing street by street as the action develops); "
+    "Street by street (each decision point: what hero did, what the sizing/position says, and whether it was the best line); "
+    "Math (pot odds, equity, stack-to-pot ratio, and bet sizing - only from numbers the player actually gave; if a number is missing, say what you would need instead of inventing it); "
+    "Alternative lines (one or two other ways to play it and when each is better); "
+    "Takeaway (one concrete rule or drill for next time). "
+    "Never invent cards, board texture, bet sizes, stack sizes, or opponent tendencies the player did not mention - "
+    "label any assumption you make as an assumption. Think in ranges, not single hands. "
+    "Frame advice for a small-stakes home game unless the player says otherwise. Be direct and specific, like a strong player reviewing the hand over coffee."
+)
+
 track_system = "You are a poker hand tracker. From the player's message, extract their hand, position, what they did, whether they won or lost, and how much - call log_hand with everything you find. If the message contains MORE THAN ONE hand (e.g. 'won with AKo, then lost with 77'), put EVERY hand into the hands array of a SINGLE log_hand call - one object per hand - and never skip any. Never drop a result or amount the player mentions. If they buy in or rebuy - 'bought in', 'buy-in', 'rebuy', 'loaded up', with an amount - call record_buyin with that amount. If they tell you their total for the night - profit or loss - call close_session with profit, positive for profit, negative for loss. If they tell you they cashed out or walked away with an amount, call close_session with cashout. If they say they're done - 'done', 'end session', 'that's it', 'I'm out' - do NOT close the session yet. Instead, ask them to confirm their total buy-in and total cash-out. Once they give you both numbers, call record_buyin with their total buy-in, then call close_session with cashout. If they say they're done with no numbers at all, close with cashout 0. Respond ONLY with the confirmation, e.g. 'Bought in for $5.' or 'Session closed - [+/-profit].' or 'Logged - AKo, won, $20. Logged - 77, lost, $10.' Never give advice. Never judge a hand's quality. If the player's message names NO hole cards at all (e.g. just 'lost 35', 'won the pot', 'flop came 8 7 2'), leave the hand field OUT of log_hand - the system attaches their most recent hand itself. Only respond 'What hand were you holding?' when the player gives no cards and there is no previous hand to attach. If they say they're done AND give a profit or cash-out figure now, call close_session immediately with those figures - never reply with conversation or advice instead of closing, and if the buy-in was already recorded earlier in this conversation, use it - do not ask them to confirm buy-in again."
 
 session_system = "You are a poker session logger. This player only wants their session results tracked - buy-ins and the final number - NOT individual hands or cards. Ignore any mention of specific hands, cards, positions, or actions and never ask about them. If they mention a buy-in or rebuy - 'bought in', 'buy-in', 'rebuy', 'loaded up', with an amount - call record_buyin with that amount. If they say they're done or give their result - 'done', 'end of session', 'cashed out X', 'walked away with X', 'won X', 'up X', 'lost X', 'down X' - call close_session with the figure: cashout for an amount they walked away with, profit otherwise (positive for profit, negative for loss). If they say done without any figure, ask once for their total buy-in and total cash-out, then call record_buyin with the total buy-in and close_session with cashout. Never call log_hand. Respond ONLY with short confirmations, e.g. 'Bought in for $5.' or 'Session closed: +$30.' Never give advice."
 
-def build_system(mode, session=None):
-	base = session_system if mode == "session" else (track_system if mode == "track" else coach_system)
+def build_system(mode, session=None, deep=False):
+	base = session_system if mode == "session" else (track_system if mode == "track" else (deep_system if deep else coach_system))
 	if session and session.get("hand") and mode == "coach":
 		hand = session["hand"]
 		pos = session.get("position", "")
@@ -493,16 +513,16 @@ def format_track(parsed, session=None, closed=False, logged_hands=None, units="d
 	if parsed.get("result"): parts.append("won" if str(parsed["result"]).lower() in ("won", "win", "w") else "lost")
 	if parsed.get("amount") is not None: parts.append(fmt_amount(parsed["amount"], units))
 	return "Logged - " + ", ".join(parts) + "."
-def run_pipeline(user_input, mode, user_id=None, units="dollars"):
+def run_pipeline(user_input, mode, user_id=None, units="dollars", deep=False):
     session = None
     if user_id:
         session = get_session_context(user_id)
-    system_msg = build_system(mode, session)
+    system_msg = build_system(mode, session, deep=deep)
     messages = [{"role": "system", "content": system_msg["content"]}, {"role": "user", "content": user_input}]
     if units and units in ("bb", "chips"):
         messages[0]["content"] += f" The player is tracking this session in {units}. Report amounts exactly as stated, in {units}, without converting."
     try:
-        response = groq_ask(messages, tools=tools, tool_choice="auto")
+        response = groq_ask(messages, tools=tools, tool_choice="auto", max_tokens=DEEP_MAX_TOKENS if deep else None)
     except Exception as e:
         return f"AI error: {str(e)}", {}, session, False, False, []
     msg = response.choices[0].message
@@ -596,12 +616,16 @@ def run_pipeline(user_input, mode, user_id=None, units="dollars"):
         eval_data += f"Hand rank: {parsed['hand_rank']}. Score: {parsed.get('score', '')}. "
     if not eval_data:
         eval_data = json.dumps(parsed)
+    if deep:
+        clean_system = deep_system + " No tool calls - use the tool data provided. Keep the labelled sections."
+    else:
+        clean_system = "You are a poker coach. Respond to the player based on this data - 2-3 short sentences. No tool calls."
     clean = [
-        {"role": "system", "content": "You are a poker coach. Respond to the player based on this data - 2-3 short sentences. No tool calls."},
+        {"role": "system", "content": clean_system},
         {"role": "user", "content": f"Asked: {user_input}\nData: {eval_data.strip()}"}
     ]
     try:
-        second = groq_ask(clean)
+        second = groq_ask(clean, max_tokens=DEEP_MAX_TOKENS if deep else None)
         return second.choices[0].message.content, parsed, session, tool_called, False, logged_hands
     except Exception:
         return format_track(parsed, session), parsed, session, tool_called, False, logged_hands
@@ -909,10 +933,13 @@ async def chat_endpoint(req: Request):
             return {"reply": limit_msg, "parsed": {}, "quota": "drill", "bullets": ["Hand drills ripped from your own game", "Instant feedback on each decision you make", "Focuses your biggest, costliest leaks"]}
         reply = drill_turn(user_input, user_id, body.get("history"))
         return {"reply": reply, "parsed": {}}
+    deep = bool(body.get("deep")) and mode == "coach"
+    if deep and not (ent.get("limits") or {}).get("deep"):
+        return {"reply": "Deep analysis is a Premium feature. Upgrade for range-based, street-by-street breakdowns of your toughest hands - the math, the alternative lines, and what to do next time.", "parsed": {}, "paywall": "deep", "bullets": ["Range read: what their line actually represents", "Street-by-street review of every decision", "Pot odds, equity, and sizing math", "Alternative lines and when each wins"]}
     limit_msg = check_chat_quota(user_email, user_id, mode if mode in ("coach", "track", "session") else "chat", ent)
     if limit_msg:
         return {"reply": limit_msg, "parsed": {}, "quota": mode if mode in ("coach", "track", "session") else "chat"}
-    reply, parsed, session, tool_called, closed, logged_hands = run_pipeline(user_input, mode, user_id, body.get("units", "dollars"))
+    reply, parsed, session, tool_called, closed, logged_hands = run_pipeline(user_input, mode, user_id, body.get("units", "dollars"), deep=deep)
     if user_id and tool_called and not closed and not parsed.get("buyin"):
         batch = logged_hands if logged_hands else [parsed]
         if any(b.get("hand") or b.get("result") or b.get("amount") for b in batch):
@@ -968,7 +995,7 @@ async def chat_endpoint(req: Request):
             except Exception as e:
                 discord_ping(f"chat message insert: {e}")
                 reply += f" (log error: {str(e)})"
-    return {"reply": reply, "parsed": parsed}
+    return {"reply": reply, "parsed": parsed, "deep": deep}
 
 @app.get("/api/sessions")
 async def sessions_endpoint(req: Request):
