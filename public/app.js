@@ -491,14 +491,7 @@ if (authMode === 'signup') { doSignUp(); return; }
 const raw = document.getElementById('email').value, password = document.getElementById('password').value;
 if (!raw ||!password) { showError('Enter email and password.'); return; }
 let identifier = raw.trim();
-if (!identifier.includes('@')) {
-    const username = identifier.toLowerCase();
-    if (!/^[a-z0-9_]{3,20}$/.test(username)) { showError('That does not look like an email or username.'); return; }
-    const r = await fetch('/api/resolve-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifier: username }) });
-    const d = await r.json();
-    if (d.error) { showError(d.error); return; }
-    identifier = d.email;
-}
+if (!identifier.includes('@')) { showError('Sign in with your email address.'); return; }
 const { data, error } = await sb.auth.signInWithPassword({ email: identifier, password });
 if (error) { showError(error.message); if (/confirm/i.test(error.message)) document.getElementById('resend-btn').classList.remove('hidden'); return; }
 showApp();

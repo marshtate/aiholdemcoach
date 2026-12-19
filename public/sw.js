@@ -1,4 +1,4 @@
-const CACHE = 'aihc-v3';
+const CACHE = 'aihc-v4';
 const CORE = ['/app', '/app.html', '/landing.html', '/pricing.html', '/app.js', '/manifest.webmanifest', '/logo-512.png', '/logo.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
