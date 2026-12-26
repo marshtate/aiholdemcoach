@@ -122,7 +122,7 @@ if (__usage.plan === 'trial') { if (trial) { trial.classList.remove('hidden'); t
 else if (trial) trial.classList.add('hidden');
 if (btn) {
 if (__usage.tier === 'free') { btn.textContent = 'See plans'; btn.onclick = showPlanModal; }
-else if (__usage.tier === 'admin') { btn.textContent = '—'; btn.onclick = null; }
+else if (__usage.tier === 'admin') { btn.textContent = '—'; btn.onclick = null; const ap = document.getElementById('admin-panel'); if (ap) ap.classList.remove('hidden'); }
 else { btn.textContent = 'Manage'; btn.onclick = managePlan; }
 }
 } else {
@@ -2083,4 +2083,15 @@ ${statGrid(theirs.stats, true)}
 ${mine ? statGrid(mine, true) : ''}
 </div>`;
 el.innerHTML = html;
+}
+async function adminSetTier() {
+const email = document.getElementById('admin-email').value.trim();
+const tier = document.getElementById('admin-tier').value;
+const st = document.getElementById('admin-status');
+if (!email) { st.textContent = 'Enter an email.'; return; }
+st.textContent = 'Working...';
+const { data: { session } } = await sb.auth.getSession();
+const res = await fetch('/api/admin/set-tier', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (session ? session.access_token : '') }, body: JSON.stringify({ email, tier, months: tier === 'free' ? 0 : 120 }) });
+const data = await res.json();
+st.textContent = data.ok ? ('Done — ' + email + ' is now ' + data.tier + '.') : ('Error: ' + (data.error || 'failed'));
 }

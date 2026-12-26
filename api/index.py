@@ -2947,6 +2947,24 @@ async def admin_set_tier(req: Request):
     except Exception:
         return {"error": "bad request"}
     target = body.get("user_id") or uid
+    target_email = str(body.get("email") or "").strip().lower()
+    if target_email:
+        target = None
+        try:
+            page = 1
+            while page <= 20 and not target:
+                users = supabase.auth.admin.list_users(page=page, per_page=200)
+                if not users:
+                    break
+                for u in users:
+                    if (getattr(u, "email", "") or "").lower() == target_email:
+                        target = u.id
+                        break
+                page += 1
+        except Exception:
+            return {"error": "Lookup failed."}
+        if not target:
+            return {"error": "No account with that email."}
     tier = str(body.get("tier") or "").lower()
     if tier not in ("free", "pro", "premium", "legacy", "admin"):
         return {"error": "bad tier"}
