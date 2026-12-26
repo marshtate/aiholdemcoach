@@ -2091,7 +2091,7 @@ const st = document.getElementById('admin-status');
 if (!email) { st.textContent = 'Enter an email.'; return; }
 st.textContent = 'Working...';
 const { data: { session } } = await sb.auth.getSession();
-const res = await fetch('/api/admin/set-tier', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (session ? session.access_token : '') }, body: JSON.stringify({ email, tier, months: tier === 'free' ? 0 : 120 }) });
+const res = await fetch('/api/admin/set-tier', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (session ? session.access_token : '') }, body: JSON.stringify({ email, tier, months: tier === 'free' ? 0 : parseInt(document.getElementById('admin-months').value, 10) }) });
 const data = await res.json();
-st.textContent = data.ok ? ('Done — ' + email + ' is now ' + data.tier + '.') : ('Error: ' + (data.error || 'failed'));
+st.textContent = data.ok ? ('Done — ' + email + ' is now ' + data.tier + (tier === 'free' ? '' : ' for ' + document.getElementById('admin-months').selectedOptions[0].text.toLowerCase()) + '.') : ('Error: ' + (data.error || 'failed'));
 }
