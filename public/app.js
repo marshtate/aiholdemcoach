@@ -17,6 +17,8 @@ let reviewActive = false;
 let reviewHistory = [];
 let drillActive = false;
 let drillHistory = [];
+let oppActive = false;
+let oppHistory = [];
 let deepActive = localStorage.getItem('aihc_deep_analysis') === '1';
 let activeTab = null;
 let recapSessionId = null;
@@ -652,6 +654,8 @@ recapActive = false;
 reviewActive = false;
 drillActive = false;
 drillHistory = [];
+oppActive = false;
+oppHistory = [];
 renderQuickChips();
 refreshSessionBanner();
 setHeaderTitle();
@@ -682,7 +686,7 @@ return !__usage || !!(__usage.limits && __usage.limits.deep);
 function updateDeepToggle() {
 const row = document.getElementById('deep-toggle-row');
 if (!row) return;
-const show = currentMode === 'coach' && !recapActive && !reviewActive && !drillActive;
+const show = currentMode === 'coach' && !recapActive && !reviewActive && !drillActive && !oppActive;
 row.classList.toggle('hidden', !show);
 if (!show) return;
 if (deepActive && __usage && !deepAllowed()) { deepActive = false; localStorage.setItem('aihc_deep_analysis', '0'); }
@@ -703,7 +707,7 @@ updateDeepToggle();
 function renderQuickChips() {
 updateDeepToggle();
 const chips = document.getElementById('quick-chips');
-if (recapActive || reviewActive || drillActive) { chips.classList.add('hidden'); chips.innerHTML = ''; return; }
+if (recapActive || reviewActive || drillActive || oppActive) { chips.classList.add('hidden'); chips.innerHTML = ''; return; }
 if (currentMode !== 'track' && currentMode !== 'session') { chips.classList.add('hidden'); chips.innerHTML = ''; return; }
 const mk = (amt) => currentUnits === 'dollars' ? '$' + amt.toFixed(2) : (currentUnits === 'bb' ? amt.toFixed(2) + 'bb' : amt + ' chips');
 let defs;
@@ -895,6 +899,7 @@ if (activeTab === tabChat) {
 if (recapActive) return 'Recap';
 if (reviewActive) return 'Performance review';
 if (drillActive) return 'Leak drills';
+if (oppActive) return 'Opponent profiles';
 return { coach: 'Coach', track: 'Track', session: 'Session' }[currentMode] || 'Coach';
 }
 if (activeTab === tabHome) return todayGreeting();
@@ -1365,6 +1370,13 @@ html += `<button onclick="startReview()" class="w-full bg-cyan-950/40 border bor
 <p class="text-xs text-gray-500 mt-0.5">Hand quizzes pulled from your own game - answer each spot, get instant feedback, and tighten up the leaks that cost you.</p>
 </div>
 <span class="text-orange-400 flex-shrink-0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path fill-rule="evenodd" d="M16.28 11.47a.75.75 0 010 1.06l-7.5 7.5a.75.75 0 01-1.06-1.06L14.69 12 7.72 5.03a.75.75 0 011.06-1.06l7.5 7.5z" clip-rule="evenodd"/></svg></span>
+</button>
+<button onclick="startOpponents()" class="w-full bg-purple-950/40 border border-purple-800/70 rounded-xl p-4 flex items-center justify-between gap-3 hover:bg-purple-900/40 transition text-left">
+<div>
+<p class="text-sm font-semibold text-purple-400">Opponent profiles <span class="text-[10px] font-semibold text-purple-300 border border-purple-700 rounded px-1 align-middle">Premium</span></p>
+<p class="text-xs text-gray-500 mt-0.5">Tendency reads on the regulars you name in your logged hands - who's loose, who bluffs, who never folds, and how to adjust.</p>
+</div>
+<span class="text-purple-400 flex-shrink-0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path fill-rule="evenodd" d="M16.28 11.47a.75.75 0 010 1.06l-7.5 7.5a.75.75 0 01-1.06-1.06L14.69 12 7.72 5.03a.75.75 0 011.06-1.06l7.5 7.5z" clip-rule="evenodd"/></svg></span>
 </button>`;
 }
 if (open) {
@@ -1530,17 +1542,52 @@ refreshSessionBanner();
 renderQuickChips();
 setHeaderTitle();
 }
+function exitOpponents() {
+if (!oppActive) return;
+oppActive = false;
+oppHistory = [];
+refreshSessionBanner();
+renderQuickChips();
+setHeaderTitle();
+}
+async function startOpponents() {
+if (oppActive) return;
+recapActive = false;
+reviewActive = false;
+reviewHistory = [];
+drillActive = false;
+drillHistory = [];
+oppActive = true;
+oppHistory = [];
+const chatbox = document.getElementById('chatbox');
+chatbox.innerHTML = `<div class="flex items-start"><div class="bg-purple-900/40 border border-purple-800 text-gray-100 px-4 py-3 rounded-2xl rounded-tl-sm text-sm max-w-[85%] shadow-sm">Opponent profiles - I'll read your logged hands and profile the regulars you name: who's loose, who bluffs, who never folds, and how to adjust against each.</div></div>`;
+const banner = document.getElementById('session-banner');
+banner.innerHTML = `<div class="bg-purple-900/30 border border-purple-800 rounded-xl px-3 py-2 flex items-center gap-2">
+<span class="text-xs font-semibold text-purple-400">Opponent profiles</span>
+<span class="text-[10px] font-semibold text-purple-300 border border-purple-700 rounded px-1">Premium</span>
+<button onclick="exitOpponents()" class="ml-auto text-xs text-gray-400 hover:text-purple-400">exit</button>
+</div>`;
+banner.classList.remove('hidden');
+document.getElementById('quick-chips').classList.add('hidden');
+setActiveTab(tabChat);
+chatView.classList.remove('hidden');
+const inp = document.getElementById('user-input');
+inp.placeholder = 'Ask about an opponent...';
+inp.value = 'Profile my regular opponents from my logged hands. What are their tendencies and how should I adjust?';
+document.getElementById('chat-form').requestSubmit();
+}
 async function sendMessage(e) {
 e.preventDefault(); const text = input.value.trim(); if (!text) return;
 appendMessage(text, true); input.value = ''; input.disabled = true; sendBtn.disabled = true;
 const lb = appendTyping(chatbox);
 const { data: { session } } = await sb.auth.getSession();
-const mode = recapActive ? 'recap' : reviewActive ? 'review' : drillActive ? 'drill' : currentMode;
+const mode = recapActive ? 'recap' : reviewActive ? 'review' : drillActive ? 'drill' : oppActive ? 'opponents' : currentMode;
 const body = { message: text, mode, units: currentUnits };
 if (mode === 'coach' && deepActive) body.deep = true;
 if (recapActive && recapSessionId) body.session_id = recapSessionId;
 if (reviewActive) body.history = reviewHistory;
 if (drillActive) body.history = drillHistory;
+if (oppActive) body.history = oppHistory;
 try {
 const h = {'Content-Type': 'application/json'}; if (session) h['Authorization'] = 'Bearer ' + session.access_token;
 const res = await fetch('/api/chat', { method: 'POST', headers: h, body: JSON.stringify(body) });

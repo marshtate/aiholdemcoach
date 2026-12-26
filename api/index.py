@@ -133,11 +133,11 @@ USAGE_SENTINEL_ANON = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 _usage_gate_warned = False
 
 PLAN_LIMITS = {
-    "free": {"coach": FREE_COACH_LIMIT, "track": FREE_TRACK_LIMIT, "history_days": FREE_HISTORY_DAYS, "recap": True, "recap_daily": 1, "import": False, "drills": False, "deep": False},
-    "pro": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "deep": False},
-    "premium": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "deep": True},
-    "legacy": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "deep": False},
-    "admin": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "deep": True},
+    "free": {"coach": FREE_COACH_LIMIT, "track": FREE_TRACK_LIMIT, "history_days": FREE_HISTORY_DAYS, "recap": True, "recap_daily": 1, "import": False, "drills": False, "opponents": False, "deep": False},
+    "pro": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "opponents": False, "deep": False},
+    "premium": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "opponents": True, "deep": True},
+    "legacy": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "opponents": False, "deep": False},
+    "admin": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "opponents": True, "deep": True},
 }
 
 def check_chat_quota(user_email, user_id, mode="chat", ent=None):
@@ -887,6 +887,37 @@ def drill_turn(user_input, user_id, history=None):
 	except Exception as e:
 		return f"AI error: {str(e)}"
 
+
+def opponents_turn(user_input, user_id, history=None):
+	rows = []
+	try:
+		r = supabase.table("messages").select("input, hand, position, player_action, result, amount, created_at").eq("user_id", user_id).order("created_at", desc=True).limit(200).execute()
+		rows = r.data or []
+	except Exception:
+		rows = []
+	lines = []
+	for row in rows:
+		inp = str(row.get("input") or "")[:300]
+		if inp:
+			lines.append(f"- {inp} | hand={row.get('hand')} pos={row.get('position')} action={row.get('player_action')} result={row.get('result')} amount={row.get('amount')}")
+	data = "\n".join(lines[:120]) if lines else "No logged hands yet."
+	system = ("You are a poker opponent-profiling analyst. Below are the player's logged hands, newest first. "
+		"Identify opponents NAMED in the hand descriptions and profile each one's tendencies ONLY from evidence in this data: "
+		"looseness, aggression, bluffing, calling-station or nitty patterns, sizing tells, and how the player has fared against them. "
+		"NEVER invent hands, names, or numbers. If a named opponent appears in too few hands, say the sample is thin and what to watch for. "
+		"If no opponents are named, say so and suggest naming opponents when logging hands (e.g. 'Seth raised, I folded AK'). "
+		"Answer the player's question; default to a profile per named opponent with one concrete adjustment against each. "
+		"Keep it tight and specific.\n\nLOGGED HANDS\n" + data)
+	msgs = [{"role": "system", "content": system}]
+	if history:
+		msgs.extend([{"role": h.get("role") if h.get("role") in ("user", "assistant") else "user", "content": str(h.get("content", ""))[:MAX_HISTORY_CHARS]} for h in history[-16:]])
+	msgs.append({"role": "user", "content": user_input})
+	try:
+		resp = groq_ask(msgs, max_tokens=NORMAL_MAX_TOKENS)
+		return resp.choices[0].message.content or "Could not build opponent profiles right now."
+	except Exception as e:
+		return f"AI error: {str(e)}"
+
 @app.post("/api/chat")
 async def chat_endpoint(req: Request):
     if not startup_ok:
@@ -897,7 +928,7 @@ async def chat_endpoint(req: Request):
         return {"reply": "Could not read your message."}
     user_input = str(body.get("message", ""))[:MAX_MESSAGE_CHARS]
     mode = body.get("mode", "coach")
-    if mode not in ("coach", "track", "session", "recap", "review", "drill"):
+    if mode not in ("coach", "track", "session", "recap", "review", "drill", "opponents"):
         return {"reply": "Unknown mode.", "parsed": {}}
     units = body.get("units", "dollars")
     auth_header = req.headers.get("authorization", "")
@@ -942,6 +973,16 @@ async def chat_endpoint(req: Request):
         if limit_msg:
             return {"reply": limit_msg, "parsed": {}, "quota": "drill", "bullets": ["Hand drills ripped from your own game", "Instant feedback on each decision you make", "Focuses your biggest, costliest leaks"]}
         reply = drill_turn(user_input, user_id, body.get("history"))
+        return {"reply": reply, "parsed": {}}
+    if mode == "opponents":
+        if not user_id:
+            return {"reply": "Sign in to profile your opponents."}
+        if not (ent.get("limits") or {}).get("opponents"):
+            return {"reply": "Opponent profiles are a Premium feature. Upgrade to get tendency reads on the regulars at your table, built from your own logged hands.", "parsed": {}, "paywall": "opponents", "bullets": ["Loose, tight, bluff-happy, or calling station", "Sizing tells and patterns per named opponent", "One concrete adjustment against each regular"]}
+        limit_msg = check_chat_quota(user_email, user_id, "coach", ent)
+        if limit_msg:
+            return {"reply": limit_msg, "parsed": {}, "quota": "opponents"}
+        reply = opponents_turn(user_input, user_id, body.get("history"))
         return {"reply": reply, "parsed": {}}
     deep = bool(body.get("deep")) and mode == "coach"
     if deep and not (ent.get("limits") or {}).get("deep"):
