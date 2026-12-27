@@ -3,6 +3,7 @@ import json
 import re
 import time
 from datetime import datetime, timezone, timedelta
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import threading
 import base64
 import hashlib
@@ -475,7 +476,7 @@ deep_system = (
 
 track_system = "You are a poker hand tracker. From the player's message, extract their hand, position, what they did, whether they won or lost, and how much - call log_hand with everything you find. If the message contains MORE THAN ONE hand (e.g. 'won with AKo, then lost with 77'), put EVERY hand into the hands array of a SINGLE log_hand call - one object per hand - and never skip any. Never drop a result or amount the player mentions. If they buy in or rebuy - 'bought in', 'buy-in', 'rebuy', 'loaded up', with an amount - call record_buyin with that amount. If they tell you their total for the night - profit or loss - call close_session with profit, positive for profit, negative for loss. If they tell you they cashed out or walked away with an amount, call close_session with cashout. If they say they're done - 'done', 'end session', 'that's it', 'I'm out' - do NOT close the session yet. Instead, ask them to confirm their total buy-in and total cash-out. Once they give you both numbers, call record_buyin with their total buy-in, then call close_session with cashout. If they say they're done with no numbers at all, close with cashout 0. Respond ONLY with the confirmation, e.g. 'Bought in for $5.' or 'Session closed - [+/-profit].' or 'Logged - AKo, won, $20. Logged - 77, lost, $10.' Never give advice. Never judge a hand's quality. If the player's message names NO hole cards at all (e.g. just 'lost 35', 'won the pot', 'flop came 8 7 2'), leave the hand field OUT of log_hand - the system attaches their most recent hand itself. Only respond 'What hand were you holding?' when the player gives no cards and there is no previous hand to attach. If they say they're done AND give a profit or cash-out figure now, call close_session immediately with those figures - never reply with conversation or advice instead of closing, and if the buy-in was already recorded earlier in this conversation, use it - do not ask them to confirm buy-in again."
 
-session_system = "You are a poker session logger. This player only wants their session results tracked - buy-ins and the final number - NOT individual hands or cards. Ignore any mention of specific hands, cards, positions, or actions and never ask about them. If they mention a buy-in or rebuy - 'bought in', 'buy-in', 'rebuy', 'loaded up', with an amount - call record_buyin with that amount. If they say they're done or give their result - 'done', 'end of session', 'cashed out X', 'walked away with X', 'won X', 'up X', 'lost X', 'down X' - call close_session with the figure: cashout for an amount they walked away with, profit otherwise (positive for profit, negative for loss). If they say done without any figure, ask once for their total buy-in and total cash-out, then call record_buyin with the total buy-in and close_session with cashout. Never call log_hand. Respond ONLY with short confirmations, e.g. 'Bought in for $5.' or 'Session closed: +$30.' Never give advice."
+session_system = "You are a poker session logger. This player only wants their session results tracked - buy-ins and the final number - NOT individual hands or cards. Ignore any mention of specific hands, cards, positions, or actions and never ask about them. If they mention a buy-in or rebuy - 'bought in', 'buy-in', 'rebuy', 'loaded up', with an amount - call record_buyin with that amount. If they say they're done or give their result - 'done', 'end of session', 'cashed out X', 'walked away with X', 'won X', 'up X', 'lost X', 'down X' - call close_session with the figure: cashout for an amount they walked away with, profit otherwise (positive for profit, negative for loss). If they say done without any figure, ask once for their total buy-in and total cash-out, then call record_buyin with the total buy-in and close_session with cashout. Never call log_hand. Respond ONLY with short confirmations, e.g. 'Bought in for $5.' or 'Session closed: +$30.' Never give advice. If the player mentions a past date or a previous night, do not log anything - tell them Session chat only logs live sessions and to use Add past session on Home for backfilling."
 
 def build_system(mode, session=None, deep=False):
 	base = session_system if mode == "session" else (track_system if mode == "track" else (deep_system if deep else coach_system))
@@ -984,6 +985,13 @@ async def chat_endpoint(req: Request):
             return {"reply": limit_msg, "parsed": {}, "quota": "opponents"}
         reply = opponents_turn(user_input, user_id, body.get("history"))
         return {"reply": reply, "parsed": {}}
+    if mode == "session":
+        past_date = _mentioned_past_date(user_input)
+        if past_date:
+            return {"reply": (f"That sounds like a past night ({past_date}) - Session chat only logs live, "
+                              "today-dated sessions, so I didn't record anything. Use \"Add past session\" "
+                              "on Home (or Settings > Past sessions) to backfill it with the right date."),
+                    "parsed": {}}
     deep = bool(body.get("deep")) and mode == "coach"
     if deep and not (ent.get("limits") or {}).get("deep"):
         return {"reply": "Deep analysis is a Premium feature. Upgrade for range-based, street-by-street breakdowns of your toughest hands - the math, the alternative lines, and what to do next time.", "parsed": {}, "paywall": "deep", "bullets": ["Range read: what their line actually represents", "Street-by-street review of every decision", "Pot odds, equity, and sizing math", "Alternative lines and when each wins"]}
@@ -1047,6 +1055,68 @@ async def chat_endpoint(req: Request):
                 discord_ping(f"chat message insert: {e}")
                 reply += f" (log error: {str(e)})"
     return {"reply": reply, "parsed": parsed, "deep": deep}
+
+
+# --- Session date/amount integrity helpers ---
+# Past sessions are date-only: store them at noon UTC so the calendar date
+# renders the same in every US/EU timezone (midnight UTC rendered a day
+# early west of UTC). Legacy rows stored at exactly midnight UTC are
+# treated as date-only by the frontend.
+def _session_date_ts(date_str):
+    """Validate YYYY-MM-DD, return noon-UTC ISO timestamp or None."""
+    try:
+        d = datetime.strptime(str(date_str or "").strip(), "%Y-%m-%d")
+    except (TypeError, ValueError):
+        return None
+    return d.replace(hour=12, tzinfo=timezone.utc).isoformat()
+
+def _cents(value):
+    """Exact cents-quantized Decimal from a JSON number/string, or None."""
+    try:
+        return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+
+_PAST_DATE_PATTERNS = [
+    re.compile(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b"),
+    re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{2,4})\b"),
+    re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b", re.I),
+]
+_MONTHS = {m: i + 1 for i, m in enumerate(["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"])}
+_MONTHS["sept"] = 9
+
+def _mentioned_past_date(text):
+    """Return a YYYY-MM-DD string if the message names a past date, else None."""
+    t = str(text or "")
+    today = datetime.now(timezone.utc).date()
+    if re.search(r"\b(yesterday|last night)\b", t, re.I):
+        return (today - timedelta(days=1)).isoformat()
+    m = _PAST_DATE_PATTERNS[0].search(t)
+    if m:
+        try:
+            d = datetime(int(m.group(1)), int(m.group(2)), int(m.group(3))).date()
+        except ValueError:
+            return None
+        return d.isoformat() if d < today else None
+    m = _PAST_DATE_PATTERNS[1].search(t)
+    if m:
+        y = int(m.group(3)); y = y + 2000 if y < 100 else y
+        try:
+            d = datetime(y, int(m.group(1)), int(m.group(2))).date()
+        except ValueError:
+            return None
+        return d.isoformat() if d < today else None
+    m = _PAST_DATE_PATTERNS[2].search(t)
+    if m:
+        y = int(m.group(3)) if m.group(3) else today.year
+        try:
+            d = datetime(y, _MONTHS[m.group(1).lower()], int(m.group(2))).date()
+        except ValueError:
+            return None
+        if not m.group(3) and d > today:
+            d = d.replace(year=y - 1)
+        return d.isoformat() if d < today else None
+    return None
 
 @app.get("/api/sessions")
 async def sessions_endpoint(req: Request):
@@ -1360,6 +1430,63 @@ async def session_rename(req: Request):
         discord_ping(f"session rename: {exc}")
         return {"error": str(exc)}
 
+
+@app.post("/api/session/update")
+async def session_update(req: Request):
+    uid = auth_user_id(req)
+    if not uid:
+        return {"error": "unauthorized"}
+    try:
+        body = await req.json()
+    except:
+        return {"error": "bad request"}
+    sid = body.get("id")
+    if not sid:
+        return {"error": "missing id"}
+    date = str(body.get("date") or "").strip()
+    ts = _session_date_ts(date)
+    if not ts:
+        return {"error": "Pick a valid date."}
+    buyins_d = _cents(body.get("buyins") or 0)
+    cashout_d = _cents(body.get("cashout"))
+    if buyins_d is None or cashout_d is None:
+        return {"error": "Buy-in and cash-out must be numbers."}
+    if buyins_d < 0 or cashout_d < 0:
+        return {"error": "Amounts can't be negative."}
+    label = str(body.get("label") or "").strip()[:40] or None
+    profit_d = cashout_d - buyins_d
+    try:
+        sres = supabase.table("sessions").select("id, status, profit, units").eq("id", sid).eq("user_id", uid).execute()
+        sess = sres.data[0] if (sres.data and sres.data[0]) else None
+        if not sess:
+            return {"error": "not found"}
+        if sess.get("status") != "closed":
+            return {"error": "Only closed sessions can be edited."}
+        old_profit = _cents(sess.get("profit") or 0) or Decimal("0")
+        old_buyins = _cents(session_buyin_total(sid)) or Decimal("0")
+        supabase.table("sessions").update({
+            "label": label, "profit": float(profit_d), "cashout": float(cashout_d),
+            "created_at": ts, "closed_at": ts,
+        }).eq("id", sid).eq("user_id", uid).execute()
+        if buyins_d != old_buyins:
+            # Total changed: collapse buy-in rows to one row at the new total
+            # (stats only ever use the total).
+            supabase.table("buyins").delete().eq("session_id", sid).eq("user_id", uid).execute()
+            if buyins_d > 0:
+                supabase.table("buyins").insert({"session_id": sid, "user_id": uid,
+                                                 "amount": float(buyins_d), "created_at": ts}).execute()
+        # Bankroll semantics match delete: closed dollar sessions are assumed
+        # bankroll-applied, so adjust by the profit delta.
+        delta = profit_d - old_profit
+        if (sess.get("units") or "dollars") == "dollars" and delta != 0:
+            credit_bankroll(uid, float(delta))
+        return {"ok": True, "session_id": sid, "date": date, "label": label,
+                "buyins": float(buyins_d), "cashout": float(cashout_d),
+                "profit": float(profit_d), "bankroll_delta": float(delta)}
+    except Exception as exc:
+        discord_ping(f"session update: {exc}")
+        return {"error": str(exc)}
+
 @app.post("/api/import/session")
 async def import_session(req: Request):
     uid, email = auth_identity(req)
@@ -1373,42 +1500,48 @@ async def import_session(req: Request):
     except:
         return {"error": "bad request"}
     date = str(body.get("date") or "").strip()
-    if not date:
-        return {"error": "Pick a date."}
+    ts = _session_date_ts(date)
+    if not ts:
+        return {"error": "Pick a valid date."}
     units = str(body.get("units") or "dollars").lower()
     if units not in ("dollars", "bb", "chips"):
         units = "dollars"
-    try:
-        buyins = round(float(body.get("buyins") or 0), 2)
-    except (TypeError, ValueError):
+    buyins_d = _cents(body.get("buyins") or 0)
+    if buyins_d is None:
         return {"error": "Buy-in must be a number."}
-    if buyins < 0:
+    if buyins_d < 0:
         return {"error": "Buy-in can't be negative."}
     label = str(body.get("label") or "").strip()[:40] or None
-    cashout, profit = None, None
-    try:
-        if body.get("use_profit"):
-            profit = float(body.get("profit"))
-        else:
-            cashout = float(body.get("cashout"))
-            if cashout < 0:
-                return {"error": "Cash-out can't be negative."}
-    except (TypeError, ValueError):
-        return {"error": "Enter a valid result amount."}
-    final_profit = round(profit, 2) if profit is not None else (round(cashout - buyins, 2) if cashout is not None else None)
+    cashout_d, profit_d = None, None
+    if body.get("use_profit"):
+        profit_d = _cents(body.get("profit"))
+        if profit_d is None:
+            return {"error": "Enter a valid result amount."}
+    else:
+        cashout_d = _cents(body.get("cashout"))
+        if cashout_d is None:
+            return {"error": "Enter a valid result amount."}
+        if cashout_d < 0:
+            return {"error": "Cash-out can't be negative."}
+    final_profit_d = profit_d if profit_d is not None else (cashout_d - buyins_d)
+    buyins = float(buyins_d)
+    cashout = float(cashout_d) if cashout_d is not None else None
+    final_profit = float(final_profit_d)
     try:
         row = {"user_id": uid, "units": units, "status": "closed", "label": label,
                "profit": final_profit, "cashout": None if body.get("use_profit") else cashout,
-               "created_at": date, "closed_at": date}
+               "created_at": ts, "closed_at": ts}
         inserted = supabase.table("sessions").insert(row).execute()
         sid = inserted.data[0]["id"]
         if buyins > 0:
-            supabase.table("buyins").insert({"session_id": sid, "user_id": uid, "amount": buyins, "created_at": date}).execute()
+            supabase.table("buyins").insert({"session_id": sid, "user_id": uid, "amount": buyins, "created_at": ts}).execute()
         bankroll_applied = False
-        if body.get("apply_bankroll") and units == "dollars" and final_profit is not None and final_profit != 0:
+        if body.get("apply_bankroll") and units == "dollars" and final_profit != 0:
             credit_bankroll(uid, final_profit)
             bankroll_applied = True
-        return {"ok": True, "session_id": sid, "profit": final_profit, "bankroll_applied": bankroll_applied}
+        return {"ok": True, "session_id": sid, "date": date, "label": label,
+                "buyins": buyins, "cashout": cashout, "profit": final_profit,
+                "bankroll_applied": bankroll_applied}
     except Exception as exc:
         discord_ping(f"import session: {exc}")
         return {"error": str(exc)}
