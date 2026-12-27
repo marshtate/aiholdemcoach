@@ -86,6 +86,7 @@ const cw = document.getElementById('import-cashout-wrap');
 const pw = document.getElementById('import-profit-wrap');
 if (as === 'profit') { cw.classList.add('hidden'); pw.classList.remove('hidden'); }
 else { pw.classList.add('hidden'); cw.classList.remove('hidden'); }
+if (typeof updateImportSummary === 'function') updateImportSummary();
 }
 function onImportUnitsChange() {
 const u = document.getElementById('import-units').value;
@@ -93,6 +94,7 @@ const cb = document.getElementById('import-bankroll');
 const hint = document.getElementById('import-bankroll-hint');
 if (u !== 'dollars') { cb.checked = false; cb.disabled = true; hint.classList.remove('hidden'); }
 else { cb.disabled = false; hint.classList.add('hidden'); }
+if (typeof updateImportSummary === 'function') updateImportSummary();
 }
 function planLabel(plan) {
 const labels = { free: 'Free', pro: 'Pro', premium: 'Premium', trial: '7-day trial', legacy: 'Pro (legacy)', admin: 'Admin' };
@@ -293,6 +295,30 @@ if (!document.getElementById('plan-modal')) return;
 showPlanModal();
 refreshUsage();
 }
+let __importArmed = false;
+function updateImportSummaryKeepArm() { const armed = __importArmed; updateImportSummary(); __importArmed = armed; }
+function importFormValues() {
+const date = document.getElementById('import-date').value;
+const label = document.getElementById('import-label').value.trim();
+const buyins = parseFloat(document.getElementById('import-buyin').value) || 0;
+const useProfit = document.getElementById('import-as').value === 'profit';
+const cashout = useProfit ? null : parseFloat(document.getElementById('import-cashout').value);
+const profit = useProfit ? parseFloat(document.getElementById('import-profit').value) : (isNaN(cashout) ? null : Math.round((cashout - buyins) * 100) / 100);
+const units = document.getElementById('import-units').value;
+return { date, label, buyins, cashout, profit, useProfit, units };
+}
+function updateImportSummary() {
+__importArmed = false;
+const btn = document.getElementById('import-submit');
+if (btn) btn.textContent = 'Add session';
+const el = document.getElementById('import-summary');
+if (!el) return;
+const v = importFormValues();
+if (!v.date || v.profit === null || isNaN(v.profit)) { el.classList.add('hidden'); el.textContent = ''; return; }
+const out = v.useProfit ? v.buyins + v.profit : v.cashout;
+el.textContent = v.date + ' \u00b7 ' + (v.label || 'Session') + ' \u00b7 ' + fmtAmt(v.buyins, v.units) + ' in \u00b7 ' + fmtAmt(out, v.units) + ' out \u00b7 ' + fmtSigned(v.profit, v.units);
+el.classList.remove('hidden');
+}
 async function addPastSession() {
 const status = document.getElementById('import-status');
 const btn = document.getElementById('import-submit');
@@ -313,6 +339,15 @@ if (isNaN(cashout) || cashout < 0) { status.textContent = 'Enter a cash-out amou
 const units = document.getElementById('import-units').value;
 const label = document.getElementById('import-label').value.trim();
 const apply = document.getElementById('import-bankroll').checked;
+updateImportSummaryKeepArm();
+if (!__importArmed) {
+__importArmed = true;
+btn.textContent = 'Confirm add';
+status.textContent = 'Check the summary above, then tap Confirm add.';
+return;
+}
+__importArmed = false;
+btn.textContent = 'Add session';
 btn.disabled = true;
 status.textContent = 'Adding...';
 try {
@@ -320,7 +355,13 @@ const res = await authedFetch('/api/import/session', { method: 'POST', body: JSO
 if (!res || res.error) {
 if (res && res.paywall) { status.textContent = res.error || 'This is a Pro feature.'; showPlanModal(); return; }
 status.textContent = (res && res.error) || 'Something went wrong.'; return; }
-status.textContent = 'Added. It now shows in your stats.';
+const wantProfit = use_profit ? profit : Math.round((cashout - buyins) * 100) / 100;
+if (Math.abs((res.profit || 0) - wantProfit) > 0.001 || (!use_profit && Math.abs((res.cashout || 0) - cashout) > 0.001)) {
+status.textContent = 'Warning: saved amounts differ from what you entered (profit ' + fmtSigned(res.profit || 0, units) + '). Open the session in Stats to fix it.';
+} else {
+status.textContent = 'Added ' + res.date + ' \u00b7 ' + fmtAmt(res.buyins, units) + ' in \u00b7 ' + fmtSigned(res.profit, units) + '. It now shows in your stats.';
+}
+updateImportSummary();
 document.getElementById('import-date').value = '';
 document.getElementById('import-label').value = '';
 document.getElementById('import-buyin').value = '';
@@ -340,6 +381,38 @@ const sessionUnit = (s) => (s && s.units) || 'dollars';
 const fmtAmt = (v, unit) => { const u = unit || 'dollars'; const n = Number(v) || 0; return u === 'dollars' ? '$' + n.toFixed(2) : n.toFixed(2) + ' ' + u; };
 const fmtSigned = (v, unit) => { const u = unit || 'dollars'; const n = Number(v) || 0; return u === 'dollars' ? (n >= 0 ? '+$' : '-$') + Math.abs(n).toFixed(2) : (n >= 0 ? '+' : '') + n.toFixed(2) + ' ' + u; };
 const dollarSession = (s) => sessionUnit(s) === 'dollars';
+// Past sessions are date-only. New rows are stored at noon UTC; legacy rows
+// sit at exactly midnight UTC. Either way the calendar date is the UTC date
+// part, so render that directly instead of converting to local time (which
+// showed the previous day west of UTC). Live sessions have real timestamps
+// and keep normal local rendering.
+function sessionDateParts(ts) {
+if (!ts) return null;
+const m = String(ts).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+if (!m) return null;
+const hh = +m[4], mm = +m[5];
+if ((hh === 0 && mm === 0) || (hh === 12 && mm === 0)) return { y: +m[1], mo: +m[2], d: +m[3] };
+return null;
+}
+function fmtSessionDate(ts, opts) {
+const p = sessionDateParts(ts);
+if (p) return new Date(p.y, p.mo - 1, p.d).toLocaleDateString([], opts);
+return new Date(ts).toLocaleDateString([], opts);
+}
+function sessionDateInputValue(ts) {
+const p = sessionDateParts(ts);
+if (p) return p.y + '-' + String(p.mo).padStart(2, '0') + '-' + String(p.d).padStart(2, '0');
+const d = new Date(ts);
+return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function openAddPastSession() {
+if (__usage && __usage.tier === 'free') { paywallNotice('import'); return; }
+openSettings();
+const f = document.getElementById('import-form');
+const t = document.getElementById('import-toggle');
+if (f && f.classList.contains('hidden')) { f.classList.remove('hidden'); if (t) t.textContent = 'Hide form'; }
+setTimeout(() => { const el = document.getElementById('import-date'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 80);
+}
 function unitAmount(v) {
 if (v === null || v === undefined) return '';
 if (currentUnits === 'bb') return v.toFixed(2) + 'bb';
@@ -849,7 +922,10 @@ banner.innerHTML = `<div class="bg-emerald-900/30 border border-emerald-800 roun
 } else {
 banner.innerHTML = `<div class="bg-neutral-900/60 border border-neutral-800 rounded-xl px-3 py-2 flex items-center gap-2">
 <span class="text-xs text-gray-500">No open session.</span>
-<button onclick="startSession()" id="start-session-btn" class="ml-auto bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition">Start session</button>
+<span class="ml-auto flex gap-1.5">
+<button onclick="openAddPastSession()" class="bg-neutral-700 hover:bg-neutral-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition">Add past session</button>
+<button onclick="startSession()" id="start-session-btn" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition">Start session</button>
+</span>
 </div>`;
 }
 banner.classList.remove('hidden');
@@ -1041,7 +1117,7 @@ const byDate = closed.slice().sort((a, b) => new Date(b.closed_at || b.created_a
 for (const s of byDate) { if ((s.profit || 0) > 0) streak++; else break; }
 let bestNight = null;
 for (const s of closed) { if (!bestNight || (s.profit || 0) > (bestNight.profit || 0)) bestNight = s; }
-const bestDate = bestNight ? new Date(bestNight.closed_at || bestNight.created_at).toLocaleDateString() : null;
+const bestDate = bestNight ? fmtSessionDate(bestNight.closed_at || bestNight.created_at) : null;
 const headline = totalProfit > 0 ? 'Up all-time — keep going.'
   : totalProfit < 0 ? 'Down all-time — your best night says it\'s possible.'
   : 'Even all-time — one good night gets you ahead.';
@@ -1132,9 +1208,9 @@ html += await weeklyCardHtml();
 
 const recent = closed.slice().sort((a, b) => (b.profit || 0) - (a.profit || 0)).slice(0, 5);
 html += `<div class="bg-[#1a1a1a] rounded-xl p-4 space-y-3">
-<h3 class="text-sm font-semibold text-gray-300">Recent nights</h3>
+<h3 class="text-sm font-semibold text-gray-300">Best nights</h3>
 ${recent.map(s => {
-const d = new Date(s.closed_at || s.created_at).toLocaleDateString();
+const d = fmtSessionDate(s.closed_at || s.created_at);
 const p = s.profit || 0;
 const label = s.label ? s.label + ' · ' : '';
 return `<button onclick="openSession(${s.id}, 'home-view')" class="w-full flex justify-between items-center text-xs text-left hover:bg-black/40 rounded-lg px-2 py-1 -mx-2 transition">
@@ -1142,6 +1218,10 @@ return `<button onclick="openSession(${s.id}, 'home-view')" class="w-full flex j
 <span class="font-semibold ${p >= 0? 'text-emerald-400': 'text-red-400'}">${fmtSigned(p, s.units)}</span>
 </button>`;
 }).join('')}
+<div class="flex gap-2 pt-1">
+<button onclick="goToTab('chat')" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">Log a session</button>
+<button onclick="openAddPastSession()" class="flex-1 bg-neutral-700 hover:bg-neutral-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">Add past session</button>
+</div>
 </div>`;
 }
 
@@ -1160,7 +1240,10 @@ if (!wk.nights && !pv.nights && !wk.hands) {
 return `<div class="bg-[#1a1a1a] rounded-xl p-4 space-y-2">
 <h3 class="text-sm font-semibold text-gray-300">Your week</h3>
 <p class="text-xs text-gray-500">No sessions logged this week. Play a night and log it - your weekly wrap-up shows up here.</p>
-<button onclick="goToTab('chat')" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">Log a session</button>
+<div class="flex gap-2">
+<button onclick="goToTab('chat')" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">Log a session</button>
+<button onclick="openAddPastSession()" class="flex-1 bg-neutral-700 hover:bg-neutral-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">Add past session</button>
+</div>
 </div>`;
 }
 let html = `<div class="bg-[#1a1a1a] rounded-xl p-4 space-y-2">
@@ -1180,8 +1263,8 @@ ${box('Nights', wk.nights, 'text-emerald-400')}
 ${box('Profit', sigMoney(wk.profit), wk.profit >= 0 ? 'text-emerald-400' : 'text-red-400')}
 ${box('Win rate', wk.win_rate !== null && wk.win_rate !== undefined ? wk.win_rate + '%' : '-', 'text-amber-400')}
 </div>`;
-if (wk.best) html += `<p class="text-xs text-gray-500">Best night: <span class="text-emerald-400 font-semibold">${sigMoney(wk.best.profit)}</span> <span class="text-gray-600">${new Date(wk.best.date).toLocaleDateString()}</span></p>`;
-if (wk.worst && wk.worst.profit < 0) html += `<p class="text-xs text-gray-500">Roughest night: <span class="text-red-400 font-semibold">${sigMoney(wk.worst.profit)}</span> <span class="text-gray-600">${new Date(wk.worst.date).toLocaleDateString()}</span></p>`;
+if (wk.best) html += `<p class="text-xs text-gray-500">Best night: <span class="text-emerald-400 font-semibold">${sigMoney(wk.best.profit)}</span> <span class="text-gray-600">${fmtSessionDate(wk.best.date)}</span></p>`;
+if (wk.worst && wk.worst.profit < 0) html += `<p class="text-xs text-gray-500">Roughest night: <span class="text-red-400 font-semibold">${sigMoney(wk.worst.profit)}</span> <span class="text-gray-600">${fmtSessionDate(wk.worst.date)}</span></p>`;
 if (wk.biggest_win) html += `<p class="text-xs text-gray-500">Biggest win: <span class="text-emerald-400 font-semibold">${wk.biggest_win}</span></p>`;
 if (wk.biggest_loss) html += `<p class="text-xs text-gray-500">Biggest loss: <span class="text-red-400 font-semibold">${wk.biggest_loss}</span></p>`;
 if (wk.leak) html += `<p class="text-xs text-amber-300/90">${wk.leak}</p>`;
@@ -1412,23 +1495,26 @@ ${chartSessions.map(s => {
 const p = s.profit || 0;
 const pct = Math.max(4, Math.round((Math.abs(p) / maxAbs) * 100));
 const color = p >= 0 ? 'bg-emerald-500' : 'bg-red-500';
-const d = new Date(s.closed_at || s.created_at).toLocaleDateString([], {month:'short', day:'numeric'});
+const d = fmtSessionDate(s.closed_at || s.created_at, {month:'short', day:'numeric'});
 return `<div class="flex-1 flex flex-col items-center gap-0.5 h-full justify-end" title="${d}: ${p >= 0 ? '+' : ''}$${p.toFixed(2)}"><div class="w-full ${color} rounded-sm" style="height:${pct}%"></div></div>`;
 }).join('')}
 </div>
 </div>`;
 }
-const recent = closed.slice(0, 5).reverse();
+const allSessions = closed.slice().sort((a, b) => new Date(b.closed_at || b.created_at) - new Date(a.closed_at || a.created_at));
 html += `<div class="bg-[#1a1a1a] rounded-xl p-4 space-y-3">
-<h3 class="text-sm font-semibold text-gray-300">Recent nights</h3>
-${recent.map(s => {
-const d = new Date(s.closed_at || s.created_at).toLocaleDateString();
+<div class="flex items-center justify-between">
+<h3 class="text-sm font-semibold text-gray-300">All sessions</h3>
+<button onclick="openAddPastSession()" class="text-xs text-emerald-400 hover:text-emerald-300 transition">Add past session</button>
+</div>
+${allSessions.map(s => {
+const d = fmtSessionDate(s.closed_at || s.created_at);
 const p = s.profit || 0;
-const label = s.label ? s.label + ' · ' : '';
-const nit = s.buyins ? `<span class="text-gray-500">${fmtAmt(s.buyins, s.units)} in</span> ` : '';
-return `<button onclick="openSession(${s.id}, 'stats-view')" class="w-full flex justify-between items-center text-xs text-left hover:bg-black/40 rounded-lg px-2 py-1 -mx-2 transition">
-<span class="text-gray-400">${label}${d}</span>
-<div class="flex items-center gap-2">${nit}<span class="font-semibold ${p >= 0? 'text-emerald-400': 'text-red-400'}">${fmtSigned(p, s.units)}</span></div>
+const label = s.label ? escH(s.label) + ' \u00b7 ' : '';
+const out = s.cashout !== null && s.cashout !== undefined ? s.cashout : (s.buyins || 0) + p;
+return `<button onclick="openSession(${s.id}, 'stats-view')" class="w-full flex justify-between items-center gap-2 text-xs text-left hover:bg-black/40 rounded-lg px-2 py-1 -mx-2 transition">
+<span class="text-gray-400 truncate">${label}${d}</span>
+<span class="flex items-center gap-2 flex-shrink-0"><span class="text-gray-500">${fmtAmt(s.buyins || 0, s.units)} in \u00b7 ${fmtAmt(out, s.units)} out</span><span class="font-semibold ${p >= 0? 'text-emerald-400': 'text-red-400'}">${fmtSigned(p, s.units)}</span></span>
 </button>`;
 }).join('')}
 </div>`;
@@ -1940,8 +2026,10 @@ el.innerHTML = '<div class="space-y-4 view-in"><div class="loading-skeleton h-24
 const data = await authedFetch('/api/session?id=' + sid);
 if (!data || data.error) { el.innerHTML = '<p class="text-sm text-red-400 text-center py-8">' + ((data && data.error) || 'Not found.') + '</p>'; return; }
 const s = data.session;
+const dateOnly = sessionDateParts(s.closed_at || s.created_at);
 const d = new Date(s.closed_at || s.created_at);
-const dateStr = d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+const dateStr = dateOnly ? fmtSessionDate(s.closed_at || s.created_at) : d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+const cashOutVal = s.cashout !== null && s.cashout !== undefined ? s.cashout : (s.buyins_total || 0) + (s.profit || 0);
 const p = s.profit || 0;
 const pStr = fmtSigned(p, s.units);
 let html = `<div class="bg-[#1a1a1a] rounded-xl p-4 space-y-2">
@@ -1950,12 +2038,28 @@ let html = `<div class="bg-[#1a1a1a] rounded-xl p-4 space-y-2">
 <h2 class="text-base font-bold text-gray-200">${s.label || 'Session'}</h2>
 <span class="text-xs text-gray-500">${dateStr}</span>
 </div>
-<div class="grid grid-cols-3 gap-2 mt-2">
+<div class="grid grid-cols-4 gap-2 mt-2">
 <div class="bg-black rounded-lg p-2 text-center"><p class="text-sm font-bold ${p >= 0? 'text-emerald-400': 'text-red-400'}">${pStr}</p><p class="text-[10px] text-gray-500">Profit</p></div>
 <div class="bg-black rounded-lg p-2 text-center"><p class="text-sm font-bold text-gray-300">${fmtAmt(s.buyins_total || 0, s.units)}</p><p class="text-[10px] text-gray-500">Buy-ins</p></div>
+<div class="bg-black rounded-lg p-2 text-center"><p class="text-sm font-bold text-gray-300">${fmtAmt(cashOutVal, s.units)}</p><p class="text-[10px] text-gray-500">Cash-out</p></div>
 <div class="bg-black rounded-lg p-2 text-center"><p class="text-sm font-bold text-gray-300">${s.hands.length}</p><p class="text-[10px] text-gray-500">Hands</p></div>
 </div>
+<div id="session-edit-${s.id}" class="hidden space-y-2 pt-2">
+<div class="grid grid-cols-2 gap-2">
+<div><p class="text-[10px] text-gray-500 mb-1">Date</p><input id="se-date-${s.id}" type="date" value="${sessionDateInputValue(s.closed_at || s.created_at)}" class="w-full bg-black text-gray-200 text-sm rounded-lg px-3 py-2 border border-neutral-800 outline-none focus:ring-2 focus:ring-emerald-500"></div>
+<div><p class="text-[10px] text-gray-500 mb-1">Label</p><input id="se-label-${s.id}" type="text" value="${escH(s.label || '')}" class="w-full bg-black text-gray-200 text-sm rounded-lg px-3 py-2 border border-neutral-800 outline-none focus:ring-2 focus:ring-emerald-500"></div>
+<div><p class="text-[10px] text-gray-500 mb-1">Buy-in total</p><input id="se-buyin-${s.id}" type="number" inputmode="decimal" min="0" step="0.01" value="${(s.buyins_total || 0).toFixed(2)}" class="w-full bg-black text-gray-200 text-sm rounded-lg px-3 py-2 border border-neutral-800 outline-none focus:ring-2 focus:ring-emerald-500"></div>
+<div><p class="text-[10px] text-gray-500 mb-1">Cash-out total</p><input id="se-cashout-${s.id}" type="number" inputmode="decimal" min="0" step="0.01" value="${cashOutVal.toFixed(2)}" class="w-full bg-black text-gray-200 text-sm rounded-lg px-3 py-2 border border-neutral-800 outline-none focus:ring-2 focus:ring-emerald-500"></div>
+</div>
+<p class="text-[10px] text-gray-600">Profit and bankroll adjust to match. Changing the buy-in total replaces the individual buy-in entries with one total.</p>
+<div class="flex items-center gap-2">
+<button onclick="saveSessionEdit(${s.id}, '${targetId}')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">Save changes</button>
+<button onclick="document.getElementById('session-edit-${s.id}').classList.add('hidden')" class="text-xs text-gray-500 hover:text-gray-300 px-2 py-2 transition">Cancel</button>
+<p id="se-status-${s.id}" class="text-xs text-gray-400"></p>
+</div>
+</div>
 <div class="flex gap-3 pt-1">
+<button onclick="document.getElementById('session-edit-${s.id}').classList.toggle('hidden')" class="text-xs text-gray-500 hover:text-emerald-400 transition">Edit</button>
 <button onclick="renameSession(${s.id})" class="text-xs text-gray-500 hover:text-emerald-400 transition">Rename</button>
 <button onclick="deleteSession(${s.id})" class="text-xs text-gray-500 hover:text-red-400 transition">Delete</button>
 <button onclick="recapSession(${s.id})" class="text-xs text-emerald-400 hover:text-emerald-300 ml-auto transition">Recap with coach</button>
@@ -1982,6 +2086,20 @@ return `<div class="flex justify-between text-xs py-1 border-b border-neutral-80
 </div>`;
 }
 el.innerHTML = html;
+}
+async function saveSessionEdit(sid, targetId) {
+const status = document.getElementById('se-status-' + sid);
+const date = document.getElementById('se-date-' + sid).value;
+const label = document.getElementById('se-label-' + sid).value.trim();
+const buyins = parseFloat(document.getElementById('se-buyin-' + sid).value);
+const cashout = parseFloat(document.getElementById('se-cashout-' + sid).value);
+if (!date) { status.textContent = 'Pick a date.'; return; }
+if (isNaN(buyins) || buyins < 0 || isNaN(cashout) || cashout < 0) { status.textContent = 'Enter valid amounts.'; return; }
+status.textContent = 'Saving...';
+const res = await authedFetch('/api/session/update', { method: 'POST', body: JSON.stringify({ id: sid, date: date, label: label, buyins: buyins, cashout: cashout }) });
+if (!res || res.error) { status.textContent = (res && res.error) || 'Could not save.'; return; }
+cachedHistory = null;
+openSession(sid, targetId);
 }
 function relaunchTab(targetId) {
 if (targetId === 'home-view') goToTab('home');
