@@ -19,6 +19,11 @@ let drillActive = false;
 let drillHistory = [];
 let oppActive = false;
 let oppHistory = [];
+let learnActive = false;
+let learnHistory = [];
+let ladderActive = false;
+let ladderHistory = [];
+let ladderLevel = 1;
 let deepActive = localStorage.getItem('aihc_deep_analysis') === '1';
 let activeTab = null;
 let recapSessionId = null;
@@ -729,6 +734,10 @@ drillActive = false;
 drillHistory = [];
 oppActive = false;
 oppHistory = [];
+learnActive = false;
+learnHistory = [];
+ladderActive = false;
+ladderHistory = [];
 renderQuickChips();
 refreshSessionBanner();
 setHeaderTitle();
@@ -759,7 +768,7 @@ return !__usage || !!(__usage.limits && __usage.limits.deep);
 function updateDeepToggle() {
 const row = document.getElementById('deep-toggle-row');
 if (!row) return;
-const show = currentMode === 'coach' && !recapActive && !reviewActive && !drillActive && !oppActive;
+const show = currentMode === 'coach' && !recapActive && !reviewActive && !drillActive && !oppActive && !learnActive && !ladderActive;
 row.classList.toggle('hidden', !show);
 if (!show) return;
 if (deepActive && __usage && !deepAllowed()) { deepActive = false; localStorage.setItem('aihc_deep_analysis', '0'); }
@@ -780,7 +789,7 @@ updateDeepToggle();
 function renderQuickChips() {
 updateDeepToggle();
 const chips = document.getElementById('quick-chips');
-if (recapActive || reviewActive || drillActive || oppActive) { chips.classList.add('hidden'); chips.innerHTML = ''; return; }
+if (recapActive || reviewActive || drillActive || oppActive || learnActive || ladderActive) { chips.classList.add('hidden'); chips.innerHTML = ''; return; }
 if (currentMode !== 'track' && currentMode !== 'session') { chips.classList.add('hidden'); chips.innerHTML = ''; return; }
 const mk = (amt) => currentUnits === 'dollars' ? '$' + amt.toFixed(2) : (currentUnits === 'bb' ? amt.toFixed(2) + 'bb' : amt + ' chips');
 let defs;
@@ -835,6 +844,12 @@ if (reviewActive) return;
 recapActive = false;
 drillActive = false;
 drillHistory = [];
+learnActive = false;
+learnHistory = [];
+ladderActive = false;
+ladderHistory = [];
+oppActive = false;
+oppHistory = [];
 reviewActive = true;
 reviewHistory = [];
 const chatbox = document.getElementById('chatbox');
@@ -858,10 +873,16 @@ if (drillActive) return;
 recapActive = false;
 reviewActive = false;
 reviewHistory = [];
+learnActive = false;
+learnHistory = [];
+ladderActive = false;
+ladderHistory = [];
+oppActive = false;
+oppHistory = [];
 drillActive = true;
 drillHistory = [];
 const chatbox = document.getElementById('chatbox');
-chatbox.innerHTML = `<div class="flex items-start"><div class="bg-orange-900/40 border border-orange-800 text-gray-100 px-4 py-3 rounded-2xl rounded-tl-sm text-sm max-w-[85%] shadow-sm">Leak drills - I'll pull scenarios straight from your logged hands and quiz you one at a time. Answer each hand as you'd play it live, then I'll grade it and move on.</div></div>`;
+chatbox.innerHTML = `<div class="flex items-start"><div class="bg-orange-900/40 border border-orange-800 text-gray-100 px-4 py-3 rounded-2xl rounded-tl-sm text-sm max-w-[85%] shadow-sm">Leak drills - I'll pull scenarios straight from your logged hands and play each one street by street to showdown. Make your decision on every street; at the end I'll grade your full line.</div></div>`;
 const banner = document.getElementById('session-banner');
 banner.innerHTML = `<div class="bg-orange-900/30 border border-orange-800 rounded-xl px-3 py-2 flex items-center gap-2">
 <span class="text-xs font-semibold text-orange-400">Leak drills</span>
@@ -881,6 +902,12 @@ if (!recapSessionId || recapActive) return;
 reviewActive = false;
 drillActive = false;
 drillHistory = [];
+learnActive = false;
+learnHistory = [];
+ladderActive = false;
+ladderHistory = [];
+oppActive = false;
+oppHistory = [];
 recapActive = true;
 setHeaderTitle();
 const chatbox = document.getElementById('chatbox');
@@ -908,7 +935,7 @@ chatbox.scrollTop = chatbox.scrollHeight;
 });
 async function refreshSessionBanner() {
 const banner = document.getElementById('session-banner');
-if (!banner || recapActive || reviewActive || drillActive) return;
+if (!banner || recapActive || reviewActive || drillActive || oppActive || learnActive || ladderActive) return;
 if (currentMode !== 'track' && currentMode !== 'session') { banner.classList.add('hidden'); return; }
 const sessions = await fetchSessions();
 const open = sessions.find(s => s.status === 'open');
@@ -976,6 +1003,8 @@ if (recapActive) return 'Recap';
 if (reviewActive) return 'Performance review';
 if (drillActive) return 'Leak drills';
 if (oppActive) return 'Opponent profiles';
+if (learnActive) return 'Learn poker';
+if (ladderActive) return 'Drill ladder · level ' + ladderLevel;
 return { coach: 'Coach', track: 'Track', session: 'Session' }[currentMode] || 'Coach';
 }
 if (activeTab === tabHome) return todayGreeting();
@@ -1070,6 +1099,19 @@ return `<div class="bg-[#1a1a1a] rounded-xl p-4 space-y-3">
 </div>
 </div>`;
 }
+function learnCardHtml() {
+return `<div class="bg-[#1a1a1a] rounded-xl p-4 space-y-3">
+<div>
+<h3 class="text-sm font-semibold text-gray-300">New to poker? Learn here</h3>
+<p class="text-xs text-gray-500 mt-0.5">Free on every plan: an AI teacher that starts at your level, an 8-lesson course with saved progress, and a drill ladder that plays every hand through to showdown.</p>
+</div>
+<div class="flex gap-2">
+<button onclick="startLearn()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">AI teacher</button>
+<button onclick="openCourse()" class="flex-1 bg-neutral-700 hover:bg-neutral-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">Course</button>
+<button onclick="startLadder(1)" class="flex-1 bg-neutral-700 hover:bg-neutral-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">Drill ladder</button>
+</div>
+</div>`;
+}
 async function loadHome() {
 const el = document.getElementById('home-view');
 if (!el.dataset.loaded) showHomeSkeleton();
@@ -1091,7 +1133,7 @@ el.innerHTML = `<div class="text-center py-12 space-y-4 view-in">
 <div class="flex justify-center">
 <button onclick="goToTab('chat')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition shadow-md shadow-emerald-900/40">Log your first hand</button>
 </div>
-</div>` + hostToolsCardHtml();
+</div>` + learnCardHtml() + hostToolsCardHtml();
 return;
 }
 
@@ -1123,6 +1165,7 @@ ${bin > 0 ? `<span class="ml-auto text-xs text-emerald-400">${fmtAmt(bin, open.u
 </div>`;
 }
 
+html += learnCardHtml();
 html += hostToolsCardHtml();
 if (closed.length > 0) {
 let streak = 0;
@@ -1463,9 +1506,16 @@ html += `<button onclick="startReview()" class="w-full bg-cyan-950/40 border bor
 <button onclick="startDrill()" class="w-full bg-orange-950/40 border border-orange-800/70 rounded-xl p-4 flex items-center justify-between gap-3 hover:bg-orange-900/40 transition text-left">
 <div>
 <p class="text-sm font-semibold text-orange-400">Leak drills</p>
-<p class="text-xs text-gray-500 mt-0.5">Hand quizzes pulled from your own game - answer each spot, get instant feedback, and tighten up the leaks that cost you.</p>
+<p class="text-xs text-gray-500 mt-0.5">Hands pulled from your own game, played street by street to showdown and graded on your full line - tighten up the leaks that cost you.</p>
 </div>
 <span class="text-orange-400 flex-shrink-0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path fill-rule="evenodd" d="M16.28 11.47a.75.75 0 010 1.06l-7.5 7.5a.75.75 0 01-1.06-1.06L14.69 12 7.72 5.03a.75.75 0 011.06-1.06l7.5 7.5z" clip-rule="evenodd"/></svg></span>
+</button>
+<button onclick="startLearn()" class="w-full bg-emerald-950/40 border border-emerald-800/70 rounded-xl p-4 flex items-center justify-between gap-3 hover:bg-emerald-900/40 transition text-left">
+<div>
+<p class="text-sm font-semibold text-emerald-400">Learn poker <span class="text-[10px] font-semibold text-emerald-300 border border-emerald-700 rounded px-1 align-middle">Free</span></p>
+<p class="text-xs text-gray-500 mt-0.5">AI teacher, 8-lesson course with saved progress, and a drill ladder from hand rankings to full hands played to showdown.</p>
+</div>
+<span class="text-emerald-400 flex-shrink-0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path fill-rule="evenodd" d="M16.28 11.47a.75.75 0 010 1.06l-7.5 7.5a.75.75 0 01-1.06-1.06L14.69 12 7.72 5.03a.75.75 0 011.06-1.06l7.5 7.5z" clip-rule="evenodd"/></svg></span>
 </button>
 <button onclick="startOpponents()" class="w-full bg-purple-950/40 border border-purple-800/70 rounded-xl p-4 flex items-center justify-between gap-3 hover:bg-purple-900/40 transition text-left">
 <div>
@@ -1649,6 +1699,82 @@ refreshSessionBanner();
 renderQuickChips();
 setHeaderTitle();
 }
+function exitLearn() {
+if (!learnActive) return;
+learnActive = false;
+learnHistory = [];
+refreshSessionBanner();
+renderQuickChips();
+setHeaderTitle();
+}
+function exitLadder() {
+if (!ladderActive) return;
+ladderActive = false;
+ladderHistory = [];
+refreshSessionBanner();
+renderQuickChips();
+setHeaderTitle();
+}
+function clearSpecialModes() {
+recapActive = false;
+reviewActive = false;
+reviewHistory = [];
+drillActive = false;
+drillHistory = [];
+oppActive = false;
+oppHistory = [];
+learnActive = false;
+learnHistory = [];
+ladderActive = false;
+ladderHistory = [];
+}
+const LADDER_NAMES = { 1: 'Hand rankings', 2: 'Preflop basics', 3: 'Flop decisions', 4: 'Turn and river', 5: 'Full hand' };
+async function startLearn(topic) {
+clearSpecialModes();
+learnActive = true;
+learnHistory = [];
+const chatbox = document.getElementById('chatbox');
+chatbox.innerHTML = `<div class="flex items-start"><div class="bg-emerald-900/40 border border-emerald-800 text-gray-100 px-4 py-3 rounded-2xl rounded-tl-sm text-sm max-w-[85%] shadow-sm">Learn mode - I'm your poker teacher. I'll start at your level, teach one idea at a time in plain language, and check your understanding as we go. This is study, not live-play advice.</div></div>`;
+const banner = document.getElementById('session-banner');
+banner.innerHTML = `<div class="bg-emerald-900/30 border border-emerald-800 rounded-xl px-3 py-2 flex items-center gap-2">
+<span class="text-xs font-semibold text-emerald-400">Learn poker</span>
+<span class="text-[10px] font-semibold text-emerald-300 border border-emerald-700 rounded px-1">Free</span>
+<button onclick="openCourse()" class="ml-auto text-xs text-gray-400 hover:text-emerald-400">course</button>
+<button onclick="exitLearn()" class="text-xs text-gray-400 hover:text-emerald-400">exit</button>
+</div>`;
+banner.classList.remove('hidden');
+document.getElementById('quick-chips').classList.add('hidden');
+setActiveTab(tabChat);
+chatView.classList.remove('hidden');
+setHeaderTitle();
+const inp = document.getElementById('user-input');
+inp.placeholder = 'Ask your teacher...';
+inp.value = topic || "Hi, I want to learn poker for a friendly home game.";
+document.getElementById('chat-form').requestSubmit();
+}
+async function startLadder(level) {
+clearSpecialModes();
+ladderActive = true;
+ladderHistory = [];
+ladderLevel = Math.min(5, Math.max(1, parseInt(level, 10) || 1));
+const chatbox = document.getElementById('chatbox');
+chatbox.innerHTML = `<div class="flex items-start"><div class="bg-teal-900/40 border border-teal-800 text-gray-100 px-4 py-3 rounded-2xl rounded-tl-sm text-sm max-w-[85%] shadow-sm">Drill ladder level ${ladderLevel}: ${LADDER_NAMES[ladderLevel]}. Every hand plays street by street to showdown - make your call on each street, and I'll grade your full line at the end.</div></div>`;
+const banner = document.getElementById('session-banner');
+banner.innerHTML = `<div class="bg-teal-900/30 border border-teal-800 rounded-xl px-3 py-2 flex items-center gap-2">
+<span class="text-xs font-semibold text-teal-400">Drill ladder · level ${ladderLevel}</span>
+<span class="text-[10px] font-semibold text-teal-300 border border-teal-700 rounded px-1">Free</span>
+<button onclick="exitLadder()" class="ml-auto text-xs text-gray-400 hover:text-teal-400">exit</button>
+</div>`;
+banner.classList.remove('hidden');
+document.getElementById('quick-chips').classList.add('hidden');
+setActiveTab(tabChat);
+chatView.classList.remove('hidden');
+setHeaderTitle();
+const inp = document.getElementById('user-input');
+inp.placeholder = 'Your play...';
+inp.value = 'Deal me in at level ' + ladderLevel + ' (' + LADDER_NAMES[ladderLevel] + ').';
+document.getElementById('chat-form').requestSubmit();
+}
 async function startOpponents() {
 if (oppActive) return;
 recapActive = false;
@@ -1656,6 +1782,10 @@ reviewActive = false;
 reviewHistory = [];
 drillActive = false;
 drillHistory = [];
+learnActive = false;
+learnHistory = [];
+ladderActive = false;
+ladderHistory = [];
 oppActive = true;
 oppHistory = [];
 const chatbox = document.getElementById('chatbox');
@@ -1680,13 +1810,15 @@ e.preventDefault(); const text = input.value.trim(); if (!text) return;
 appendMessage(text, true); input.value = ''; input.disabled = true; sendBtn.disabled = true;
 const lb = appendTyping(chatbox);
 const { data: { session } } = await sb.auth.getSession();
-const mode = recapActive ? 'recap' : reviewActive ? 'review' : drillActive ? 'drill' : oppActive ? 'opponents' : currentMode;
+const mode = recapActive ? 'recap' : reviewActive ? 'review' : drillActive ? 'drill' : oppActive ? 'opponents' : learnActive ? 'learn' : ladderActive ? 'ladder' : currentMode;
 const body = { message: text, mode, units: currentUnits };
 if (mode === 'coach' && deepActive) body.deep = true;
 if (recapActive && recapSessionId) body.session_id = recapSessionId;
 if (reviewActive) body.history = reviewHistory;
 if (drillActive) body.history = drillHistory;
 if (oppActive) body.history = oppHistory;
+if (learnActive) body.history = learnHistory;
+if (ladderActive) { body.history = ladderHistory; body.level = ladderLevel; }
 try {
 const h = {'Content-Type': 'application/json'}; if (session) h['Authorization'] = 'Bearer ' + session.access_token;
 const res = await fetch('/api/chat', { method: 'POST', headers: h, body: JSON.stringify(body) });
@@ -1695,22 +1827,31 @@ if (data.quota) {
 if (recapActive) { recapActive = false; recapSessionId = null; refreshSessionBanner(); renderQuickChips(); }
 if (reviewActive) exitReview();
 if (drillActive) exitDrill();
-if (localStorage.getItem('aihc_card_dismissed_' + data.quota)) lb.textContent = data.reply || data.error || 'No response.';
+if (oppActive) exitOpponents();
+if (learnActive) exitLearn();
+if (ladderActive) exitLadder();
+if (data.quota === 'learn' || data.quota === 'ladder') lb.textContent = data.reply || data.error || 'No response.';
+else if (localStorage.getItem('aihc_card_dismissed_' + data.quota)) lb.textContent = data.reply || data.error || 'No response.';
 else { lb.remove(); appendUpgradeCard(data.quota, data.reply, data.bullets); }
 } else {
 lb.textContent = data.reply || data.error || 'No response.';
-if (reviewActive && data.reply && !data.error) reviewHistory.push({ role: 'user', content: text }, { role: 'assistant', content: data.reply });
-if (drillActive && data.reply && !data.error) drillHistory.push({ role: 'user', content: text }, { role: 'assistant', content: data.reply });
+if (data.reply && !data.error) {
+const hist = reviewActive ? reviewHistory : drillActive ? drillHistory : oppActive ? oppHistory : learnActive ? learnHistory : ladderActive ? ladderHistory : null;
+if (hist) hist.push({ role: 'user', content: text }, { role: 'assistant', content: data.reply });
 }
-if (!recapActive && !reviewActive && !drillActive) cachedHistory = null;
+}
+if (!recapActive && !reviewActive && !drillActive && !oppActive && !learnActive && !ladderActive) cachedHistory = null;
 if (data.paywall) {
 if (data.paywall === 'deep') { deepActive = false; localStorage.setItem('aihc_deep_analysis', '0'); updateDeepToggle(); }
 if (recapActive) { recapActive = false; recapSessionId = null; refreshSessionBanner(); renderQuickChips(); }
 if (reviewActive) exitReview();
 if (drillActive) exitDrill();
+if (oppActive) exitOpponents();
+if (learnActive) exitLearn();
+if (ladderActive) exitLadder();
 showPlanModal();
 }
-if (data.reply && data.reply.includes('Session closed') && !recapActive && !reviewActive && !drillActive) {
+if (data.reply && data.reply.includes('Session closed') && !recapActive && !reviewActive && !drillActive && !oppActive && !learnActive && !ladderActive) {
 checkSession();
 offerRecap();
 }

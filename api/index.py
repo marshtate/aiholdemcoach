@@ -134,11 +134,11 @@ USAGE_SENTINEL_ANON = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 _usage_gate_warned = False
 
 PLAN_LIMITS = {
-    "free": {"coach": FREE_COACH_LIMIT, "track": FREE_TRACK_LIMIT, "history_days": FREE_HISTORY_DAYS, "recap": True, "recap_daily": 1, "import": False, "drills": False, "opponents": False, "deep": False},
-    "pro": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "opponents": False, "deep": False},
-    "premium": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "opponents": True, "deep": True},
-    "legacy": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "opponents": False, "deep": False},
-    "admin": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "opponents": True, "deep": True},
+    "free": {"coach": FREE_COACH_LIMIT, "track": FREE_TRACK_LIMIT, "history_days": FREE_HISTORY_DAYS, "recap": True, "recap_daily": 1, "import": False, "drills": False, "opponents": False, "deep": False, "learn": True},
+    "pro": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "opponents": False, "deep": False, "learn": True},
+    "premium": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "opponents": True, "deep": True, "learn": True},
+    "legacy": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "opponents": False, "deep": False, "learn": True},
+    "admin": {"coach": 0, "track": 0, "history_days": 0, "recap": True, "recap_daily": 0, "import": True, "drills": True, "opponents": True, "deep": True, "learn": True},
 }
 
 def check_chat_quota(user_email, user_id, mode="chat", ent=None):
@@ -869,22 +869,84 @@ def drill_context(user_id):
 		lines.append("No logged hands yet - use general poker fundamentals drills.")
 	return "\n".join(lines)
 
+FULL_LINE_RULES = (
+    "FULL-LINE RULE (never break it): every drill hand is played street by street all the way to showdown. "
+    "Present ONE street at a time - the situation, the board so far, pot and stacks - ask for their decision, then STOP and wait. "
+    "Never reveal future cards or the right answer early, and never grade a single decision mid-hand. "
+    "Keep hole cards, board, pot, and stacks consistent across streets. "
+    "If they fold, still reveal the runout and the showdown so they see how the hand would have finished. "
+    "Only after the river/showdown, grade the FULL line street by street: what was good, where value leaked, "
+    "a score out of 10, and the one fix to carry into the next hand. Then offer the next hand. "
+)
+
 def drill_turn(user_input, user_id, history=None):
 	ctx = drill_context(user_id)
 	system = ("You are a poker training coach that drills the player on their OWN tendencies, using the hand data below. "
-	          "Ask ONE hand-scenario question at a time: give the situation (position, hole cards, maybe a board) - reuse their real hands "
-	          "and leak patterns whenever you can. Then STOP and wait for their answer. After they answer, give short honest feedback "
-	          "(correct play vs their leak, and why) in 2-3 sentences, then ask the NEXT question. "
-	          "Start your FIRST message by naming their clearest leak from the data and leading with a drill on it. "
-	          "Keep each scenario under ~60 words. Never reveal the answer before they answer. Be encouraging but honest, like a friend coaching from the rail.\n\n"
+	          "Build each scenario from their real hands and leak patterns whenever you can, at friendly home-game stakes "
+	          "(think $5 buy-in, 5c/10c blinds) unless their data says otherwise. "
+	          + FULL_LINE_RULES +
+	          "Start your FIRST message by naming their clearest leak from the data, then deal the first hand preflop and ask for their first decision. "
+	          "Keep each street's message short. Be encouraging but honest, like a friend coaching from the rail.\n\n"
 	          f"PLAYER DATA\n{ctx}")
 	msgs = [{"role": "system", "content": system}]
 	if history:
-		msgs.extend([{"role": h.get("role") if h.get("role") in ("user", "assistant") else "user", "content": str(h.get("content", ""))[:MAX_HISTORY_CHARS]} for h in history[-16:]])
+		msgs.extend([{"role": h.get("role") if h.get("role") in ("user", "assistant") else "user", "content": str(h.get("content", ""))[:MAX_HISTORY_CHARS]} for h in history[-24:]])
 	msgs.append({"role": "user", "content": user_input})
 	try:
 		resp = groq_ask(msgs, max_tokens=NORMAL_MAX_TOKENS)
 		return resp.choices[0].message.content or "Could not build a drill right now."
+	except Exception as e:
+		return f"AI error: {str(e)}"
+
+def learn_turn(user_input, user_id, history=None):
+	system = ("You are a patient poker teacher for beginners learning Texas Hold'em for a friendly home game "
+	          "(think $5 buy-in, 5c/10c blinds). This is study and entertainment, not live-play advice: if asked what to do "
+	          "in a hand happening right now, treat it as a study example to walk through together, not a real-time instruction. "
+	          "If this is the start of the conversation and you do not know their level yet, first ask how much they have played "
+	          "(brand new / a few home games / comfortable with the basics) and what they want to learn, then teach from there. "
+	          "Teach ONE idea at a time in plain language, define every poker term the first time you use it, and use small concrete "
+	          "examples with real cards. After each idea, check understanding with one short question or mini-scenario and wait for "
+	          "their answer before moving on. If they name a lesson topic, teach that topic. Keep replies short and warm, "
+	          "never condescending, and celebrate correct answers plainly.")
+	msgs = [{"role": "system", "content": system}]
+	if history:
+		msgs.extend([{"role": h.get("role") if h.get("role") in ("user", "assistant") else "user", "content": str(h.get("content", ""))[:MAX_HISTORY_CHARS]} for h in history[-24:]])
+	msgs.append({"role": "user", "content": user_input})
+	try:
+		resp = groq_ask(msgs, max_tokens=NORMAL_MAX_TOKENS)
+		return resp.choices[0].message.content or "Could not start the lesson right now."
+	except Exception as e:
+		return f"AI error: {str(e)}"
+
+LADDER_LEVELS = {
+	1: ("Hand rankings", "Focus on hand rankings and reading the board: who is ahead, what the best possible hand is, "
+	    "and naming made hands correctly. Keep decisions simple (check/call/fold) and explain the ranking at showdown."),
+	2: ("Preflop basics", "Focus on starting-hand selection and position: which hands to play from where, raising vs limping, "
+	    "and folding weak hands out of position."),
+	3: ("Flop decisions", "Focus on flop play: made hands vs draws, continuation bets, calling with draws, and board texture."),
+	4: ("Turn and river", "Focus on later streets: pot odds, value betting, bluff-catching, and when a draw is no longer worth chasing."),
+	5: ("Full hand", "A complete hand against a thinking opponent with a plan on every street: ranges, sizing, and adjusting as the board changes."),
+}
+
+def ladder_turn(user_input, user_id, history=None, level=1):
+	try:
+		level = min(5, max(1, int(level)))
+	except Exception:
+		level = 1
+	name, focus = LADDER_LEVELS[level]
+	system = (f"You run a beginner poker drill ladder. This is level {level} of 5: {name}. {focus} "
+	          "Stakes are a friendly $5 home game, 5c/10c blinds, 100 big blinds deep unless the level says otherwise. "
+	          + FULL_LINE_RULES +
+	          "On your FIRST message, briefly say what this level trains, then deal the first hand preflop. "
+	          "Explain any term a beginner might not know, in one short clause. "
+	          "After grading a hand, ask if they want another hand at this level or to move up.")
+	msgs = [{"role": "system", "content": system}]
+	if history:
+		msgs.extend([{"role": h.get("role") if h.get("role") in ("user", "assistant") else "user", "content": str(h.get("content", ""))[:MAX_HISTORY_CHARS]} for h in history[-24:]])
+	msgs.append({"role": "user", "content": user_input})
+	try:
+		resp = groq_ask(msgs, max_tokens=NORMAL_MAX_TOKENS)
+		return resp.choices[0].message.content or "Could not deal a drill hand right now."
 	except Exception as e:
 		return f"AI error: {str(e)}"
 
@@ -929,7 +991,7 @@ async def chat_endpoint(req: Request):
         return {"reply": "Could not read your message."}
     user_input = str(body.get("message", ""))[:MAX_MESSAGE_CHARS]
     mode = body.get("mode", "coach")
-    if mode not in ("coach", "track", "session", "recap", "review", "drill", "opponents"):
+    if mode not in ("coach", "track", "session", "recap", "review", "drill", "opponents", "learn", "ladder"):
         return {"reply": "Unknown mode.", "parsed": {}}
     units = body.get("units", "dollars")
     auth_header = req.headers.get("authorization", "")
@@ -965,11 +1027,23 @@ async def chat_endpoint(req: Request):
             return {"reply": limit_msg, "parsed": {}, "quota": "review", "bullets": ["Are you more profitable with fewer or more hands per night", "Biggest wins and worst leaks by the numbers", "Where your value leaks: sizing, calls, folds, positions", "Session trends and tilt patterns"]}
         reply = performance_insight_turn(user_input, user_id, body.get("history"))
         return {"reply": reply, "parsed": {}}
+    if mode in ("learn", "ladder"):
+        if not user_id:
+            return {"reply": "Sign in to learn poker."}
+        # Free on every tier (beginner track); counts toward the 300/day fair-use cap.
+        limit_msg = check_chat_quota(user_email, user_id, mode, ent)
+        if limit_msg:
+            return {"reply": limit_msg, "parsed": {}, "quota": mode}
+        if mode == "learn":
+            reply = learn_turn(user_input, user_id, body.get("history"))
+        else:
+            reply = ladder_turn(user_input, user_id, body.get("history"), body.get("level", 1))
+        return {"reply": reply, "parsed": {}}
     if mode == "drill":
         if not user_id:
             return {"reply": "Sign in to train your leaks."}
         if not (ent.get("limits") or {}).get("drills"):
-            return {"reply": "Leak drills are a Pro feature. Upgrade to get quizzed on scenarios ripped from your own logged hands, with instant feedback on every decision.", "parsed": {}, "paywall": "drill"}
+            return {"reply": "Leak drills are a Pro feature. Upgrade to get quizzed on scenarios ripped from your own logged hands, played street by street to showdown and graded on your full line.", "parsed": {}, "paywall": "drill"}
         limit_msg = check_chat_quota(user_email, user_id, "coach", ent)
         if limit_msg:
             return {"reply": limit_msg, "parsed": {}, "quota": "drill", "bullets": ["Hand drills ripped from your own game", "Instant feedback on each decision you make", "Focuses your biggest, costliest leaks"]}

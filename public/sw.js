@@ -1,5 +1,5 @@
-const CACHE = 'aihc-v9';
-const CORE = ['/app', '/app.html', '/landing.html', '/pricing.html', '/app.js', '/host-tools.js', '/manifest.webmanifest', '/logo-512.png', '/logo.png', '/apple-touch-icon.png'];
+const CACHE = 'aihc-v10';
+const CORE = ['/app', '/app.html', '/landing.html', '/pricing.html', '/app.js', '/host-tools.js', '/learn.js', '/manifest.webmanifest', '/logo-512.png', '/logo.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
 e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
