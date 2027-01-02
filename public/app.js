@@ -1287,6 +1287,33 @@ function sigMoney(x) {
 if (x === null || x === undefined) return '-';
 return (x >= 0 ? '+' : '-') + '$' + Math.abs(x).toFixed(2);
 }
+async function weeklyReportHtml() {
+let r = null;
+try { r = await authedFetch('/api/weekly-report'); } catch {}
+if (!r || r.error === 'unauthorized') return '';
+let html = '<div class="border-t border-neutral-800 pt-2.5 space-y-2">';
+html += '<p class="text-xs font-semibold text-gray-300">AI weekly report</p>';
+if (r.upgrade) {
+html += '<p class="text-xs text-gray-500">The scoreboard above is free. Pro adds an AI leak check and one focus for your next session, from your last 30 days of logged hands.</p>';
+html += '<button onclick="showPlanModal()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">See plans</button>';
+} else if (r.cache_unavailable && !r.report) {
+html += '<p class="text-xs text-gray-500">Your AI weekly report is almost ready — check back soon.</p>';
+} else if (r.quota) {
+html += '<p class="text-xs text-gray-500">' + escH(r.quota) + '</p>';
+} else if (r.report && r.report.thin) {
+html += '<p class="text-xs text-gray-500">Not enough logged hands yet for an honest leak check (' + (r.report.hands || 0) + ' in the last 30 days). ' + escH(r.report.focus || '') + '</p>';
+} else if (r.report) {
+const rep = r.report;
+if (rep.leak) html += '<p class="text-xs text-gray-400"><span class="font-semibold text-amber-300">Leak:</span> ' + escH(rep.leak) + '</p>';
+if (rep.focus) html += '<p class="text-xs text-gray-400"><span class="font-semibold text-emerald-400">Focus:</span> ' + escH(rep.focus) + '</p>';
+if (rep.opponent_note) html += '<p class="text-xs text-gray-400"><span class="font-semibold text-purple-400">Opponent note:</span> ' + escH(rep.opponent_note) + '</p>';
+if (rep.trend) html += '<p class="text-xs text-gray-400"><span class="font-semibold text-purple-400">Trend:</span> ' + escH(rep.trend) + '</p>';
+html += '<button onclick="startDrill()" class="text-xs font-semibold text-orange-400 hover:text-orange-300">Drill this leak</button>';
+} else {
+html += '<p class="text-xs text-gray-500">Could not generate this week\'s report. Your scoreboard above is still current.</p>';
+}
+return html + '</div>';
+}
 async function weeklyCardHtml() {
 let w = null;
 try { w = await authedFetch('/api/weekly'); } catch {}
@@ -1300,6 +1327,7 @@ return `<div class="bg-[#1a1a1a] rounded-xl p-4 space-y-2">
 <button onclick="goToTab('chat')" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">Log a session</button>
 <button onclick="openAddPastSession()" class="flex-1 bg-neutral-700 hover:bg-neutral-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">Add past session</button>
 </div>
+${await weeklyReportHtml()}
 </div>`;
 }
 let html = `<div class="bg-[#1a1a1a] rounded-xl p-4 space-y-2">
@@ -1310,8 +1338,8 @@ let html = `<div class="bg-[#1a1a1a] rounded-xl p-4 space-y-2">
 if (!wk.nights) {
 html += `<p class="text-xs text-gray-500">No sessions yet this week.`;
 if (pv.nights) html += ` Last week: ${pv.nights} night${pv.nights > 1 ? 's' : ''} ${sigMoney(pv.profit)}.`;
-html += `</p></div>`;
-return html;
+html += `</p>`;
+return html + await weeklyReportHtml() + '</div>';
 }
 const box = (label, val, cls) => `<div class="bg-black rounded-lg p-3 text-center"><p class="text-xl font-bold ${cls}">${val}</p><p class="text-xs text-gray-500">${label}</p></div>`;
 html += `<div class="grid grid-cols-3 gap-2">
@@ -1328,7 +1356,7 @@ if (pv.nights) {
 const delta = Math.round((wk.profit - pv.profit) * 100) / 100;
 html += `<p class="text-xs text-gray-500">vs last week: <span class="font-semibold ${delta >= 0 ? 'text-emerald-400' : 'text-red-400'}">${sigMoney(delta)}</span> (${pv.nights} nights)</p>`;
 }
-return html + '</div>';
+return html + await weeklyReportHtml() + '</div>';
 }
 if (__usage && __usage.tier === 'free' && !__dismissedGoPro) {
 const card = `<div id="gopro-card" class="bg-black border border-neutral-800 rounded-xl p-4 space-y-2 mb-3">
@@ -1524,6 +1552,7 @@ html += `<button onclick="startReview()" class="w-full bg-cyan-950/40 border bor
 </div>
 <span class="text-purple-400 flex-shrink-0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path fill-rule="evenodd" d="M16.28 11.47a.75.75 0 010 1.06l-7.5 7.5a.75.75 0 01-1.06-1.06L14.69 12 7.72 5.03a.75.75 0 011.06-1.06l7.5 7.5z" clip-rule="evenodd"/></svg></span>
 </button>`;
+html += await weeklyCardHtml();
 }
 if (open) {
 const bin = open.buyins || 0;
