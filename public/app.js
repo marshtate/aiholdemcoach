@@ -1058,6 +1058,18 @@ return data.sessions || [];
 } catch { return []; }
 }
 
+function hostToolsCardHtml() {
+return `<div class="bg-[#1a1a1a] rounded-xl p-4 space-y-3">
+<div>
+<h3 class="text-sm font-semibold text-gray-300">Host tools</h3>
+<p class="text-xs text-gray-500 mt-0.5">Run the night: a blind timer (5\u00a2/10\u00a2 rising to 10\u00a2/20\u00a2 halfway, fully editable) and a payout calculator that's exact to the cent.</p>
+</div>
+<div class="flex gap-2">
+<button onclick="openHostTools('timer')" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">Blind timer</button>
+<button onclick="openHostTools('payout')" class="flex-1 bg-neutral-700 hover:bg-neutral-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">Payout calculator</button>
+</div>
+</div>`;
+}
 async function loadHome() {
 const el = document.getElementById('home-view');
 if (!el.dataset.loaded) showHomeSkeleton();
@@ -1079,7 +1091,7 @@ el.innerHTML = `<div class="text-center py-12 space-y-4 view-in">
 <div class="flex justify-center">
 <button onclick="goToTab('chat')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition shadow-md shadow-emerald-900/40">Log your first hand</button>
 </div>
-</div>`;
+</div>` + hostToolsCardHtml();
 return;
 }
 
@@ -1111,6 +1123,7 @@ ${bin > 0 ? `<span class="ml-auto text-xs text-emerald-400">${fmtAmt(bin, open.u
 </div>`;
 }
 
+html += hostToolsCardHtml();
 if (closed.length > 0) {
 let streak = 0;
 const byDate = closed.slice().sort((a, b) => new Date(b.closed_at || b.created_at) - new Date(a.closed_at || a.created_at));
