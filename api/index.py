@@ -2575,6 +2575,144 @@ async def weekly_endpoint(req: Request):
     wk["leak"] = leak
     return {"ok": True, "week_start": week_start.isoformat(), "week": wk, "prev": {"nights": pv["nights"], "profit": pv["profit"]}}
 
+
+# --- Weekly AI report -------------------------------------------------------
+# Scoreboard is deterministic (free). AI leak + focus on a rolling 30 days
+# (Pro), opponent note + 4-week trend (Premium). One AI generation per user
+# per week, cached in public.weekly_reports (schema approved by Tate
+# 2027-01-01; see supabase/schema.sql). Until that table exists the endpoint
+# fails closed: scoreboard only, no repeated AI generation.
+def _week_start_date(now=None):
+    now = now or datetime.now(timezone.utc)
+    monday = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    return monday
+
+def _weekly_scoreboard(user_id, week_start):
+    rows = _closed_dollars(user_id, since=week_start.isoformat(),
+                            until=(week_start + timedelta(days=7)).isoformat())
+    profits = [r.get("profit") for r in rows if r.get("profit") is not None]
+    return {
+        "sessions": len(rows),
+        "net": round(sum(profits), 2) if profits else 0.0,
+        "biggest_win": round(max(profits), 2) if profits else None,
+        "biggest_loss": round(min(profits), 2) if profits else None,
+    }
+
+def _report_cache_get(user_id, week_start_str):
+    """Return (generated_text_or_None, cache_available)."""
+    try:
+        r = (supabase.table("weekly_reports").select("generated_text")
+             .eq("user_id", user_id).eq("week_start", week_start_str).execute())
+        if r.data:
+            return r.data[0].get("generated_text"), True
+        return None, True
+    except Exception:
+        return None, False
+
+def _report_cache_put(user_id, week_start_str, text):
+    try:
+        supabase.table("weekly_reports").upsert(
+            {"user_id": user_id, "week_start": week_start_str, "generated_text": text},
+            on_conflict="user_id,week_start").execute()
+        return True
+    except Exception:
+        return False
+
+def _recent_hands(user_id, days=30, limit=50):
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    try:
+        r = (supabase.table("messages")
+             .select("input, hand, position, player_action, result, amount, created_at")
+             .eq("user_id", user_id).gte("created_at", since)
+             .order("created_at", desc=True).limit(limit).execute())
+        return [h for h in (r.data or []) if h.get("hand")]
+    except Exception:
+        return []
+
+def _parse_report_json(text):
+    if not text:
+        return None
+    raw = str(text).strip()
+    start, end = raw.find("{"), raw.rfind("}")
+    if start >= 0 and end > start:
+        try:
+            obj = json.loads(raw[start:end + 1])
+            if isinstance(obj, dict):
+                return {k: (str(v).strip() if v else None)
+                        for k, v in obj.items()
+                        if k in ("leak", "focus", "opponent_note", "trend")}
+        except Exception:
+            pass
+    return {"leak": raw[:1000], "focus": None, "opponent_note": None, "trend": None}
+
+def _generate_weekly_report(user_id, tier, hands, prev_reports):
+    lines = []
+    for h in hands:
+        inp = str(h.get("input") or "")[:200]
+        lines.append(f"- {inp} | hand={h.get('hand')} pos={h.get('position')} "
+                     f"action={h.get('player_action')} result={h.get('result')} amount={h.get('amount')}")
+    premium = tier in ("premium", "admin")
+    fields = '"leak", "focus"' + (', "opponent_note", "trend"' if premium else "")
+    system = ("You write a short weekly poker report from the player's logged hands of the last 30 days. "
+              "Ground every claim in the data; never invent hands, names, or numbers. State sample sizes. "
+              "Reply with ONLY a JSON object with keys " + fields + ". "
+              "leak: the single most repeated costly pattern, plainly, with its sample size. "
+              "focus: one concrete thing to try next session, sized for a friendly home game. "
+              + ("opponent_note: one observation about an opponent NAMED in the hands, or null if none are named. "
+                 "trend: how this compares with the previous weeks' reports below, or null if there is no history yet. "
+                 if premium else "")
+              + "Keep each value to 1-2 short sentences. Retrospective study only, no live-play advice.\n\n"
+              "LOGGED HANDS (newest first)\n" + "\n".join(lines))
+    if premium and prev_reports:
+        system += "\n\nPREVIOUS WEEKLY REPORTS\n" + "\n".join(prev_reports)
+    resp = groq_ask([{"role": "system", "content": system}], max_tokens=NORMAL_MAX_TOKENS)
+    return resp.choices[0].message.content or ""
+
+@app.get("/api/weekly-report")
+async def weekly_report_endpoint(req: Request):
+    user_id, user_email = auth_identity(req)
+    if not user_id:
+        return {"error": "unauthorized"}
+    ent = entitlement(user_id, user_email)
+    tier = ent.get("tier") or "free"
+    week_start = _week_start_date()
+    week_str = week_start.strftime("%Y-%m-%d")
+    scoreboard = _weekly_scoreboard(user_id, week_start)
+    base = {"ok": True, "tier": tier, "week_start": week_str, "scoreboard": scoreboard}
+    if tier not in ("pro", "premium", "legacy", "admin"):
+        return {**base, "report": None, "upgrade": "pro"}
+    cached, cache_ok = _report_cache_get(user_id, week_str)
+    if cached:
+        return {**base, "report": _parse_report_json(cached), "cached": True}
+    if not cache_ok:
+        # Table not created yet: never regenerate on every open.
+        return {**base, "report": None, "cache_unavailable": True}
+    hands = _recent_hands(user_id, days=30, limit=50)
+    if len(hands) < 5:
+        return {**base, "report": {"thin": True, "hands": len(hands),
+                "leak": None, "focus": "Log a few hands each session and your AI leak check will have something real to work with."}}
+    limit_msg = check_chat_quota(user_email, user_id, "weekly", ent)
+    if limit_msg:
+        return {**base, "report": None, "quota": limit_msg}
+    prev_reports = []
+    if tier in ("premium", "admin"):
+        for i in (1, 2, 3):
+            prev_str = (week_start - timedelta(days=7 * i)).strftime("%Y-%m-%d")
+            text, _ok = _report_cache_get(user_id, prev_str)
+            if text:
+                prev_reports.append(f"Week of {prev_str}: {str(text)[:600]}")
+    try:
+        text = _generate_weekly_report(user_id, tier, hands, prev_reports)
+    except Exception as exc:
+        discord_ping(f"weekly report generation: {exc}")
+        return {**base, "report": None, "error": "generation_failed"}
+    if not text:
+        return {**base, "report": None, "error": "generation_failed"}
+    stored = _report_cache_put(user_id, week_str, text)
+    return {**base, "report": _parse_report_json(text), "cached": False,
+            "hands": len(hands), "cache_unavailable": not stored}
+
+
 def _game_rows(req_user, game_id):
     try:
         g = supabase.table("games").select("*").eq("id", game_id).execute()

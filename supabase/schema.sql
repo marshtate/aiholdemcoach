@@ -108,3 +108,14 @@ grant execute on function public.bump_chat_usage(text, uuid, uuid) to service_ro
 -- leaderboard, ROI) uses dollar sessions only; bb/chips sessions are tracked
 -- for hands/history but never mixed into $ figures. Existing rows = dollars.
 alter table public.sessions add column if not exists units text not null default 'dollars';
+-- Weekly AI report cache (approved by Tate 2027-01-01): one generated
+-- report per user per week. Written only through the backend (service key),
+-- so RLS is enabled with NO policies, like the tables above.
+create table if not exists public.weekly_reports (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  week_start date not null,
+  generated_text text not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, week_start)
+);
+alter table public.weekly_reports enable row level security;
